@@ -117,6 +117,29 @@ func TestSignOutHandler(t *testing.T) {
 	Expect(response.Header().Get("Set-Cookie")).ContainsSubstring("Max-Age=0; HttpOnly")
 }
 
+func TestSignOutHandler_RevokesUserTokens(t *testing.T) {
+	RegisterT(t)
+
+	var rotated *cmd.RotateUserSecurityStamp
+	bus.AddHandler(func(ctx context.Context, c *cmd.RotateUserSecurityStamp) error {
+		rotated = c
+		return nil
+	})
+
+	server := mock.NewServer()
+	code, response := server.
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		WithURL("http://demo.test.fider.io/signout").
+		AddCookie(web.CookieAuthName, "some-value").
+		Execute(handlers.SignOut())
+
+	Expect(code).Equals(http.StatusTemporaryRedirect)
+	Expect(rotated).IsNotNil()
+	Expect(rotated.UserID).Equals(mock.JonSnow.ID)
+	Expect(response.Header().Get("Set-Cookie")).ContainsSubstring("Max-Age=0; HttpOnly")
+}
+
 func TestSignInByOAuthHandler_RootRedirect(t *testing.T) {
 	RegisterT(t)
 	initOAuthWithMocks()
