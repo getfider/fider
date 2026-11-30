@@ -25,9 +25,7 @@ export const ShowTag = (props: TagProps) => {
   })
 
   const clickHandler = (event: MouseEvent) => {
-    if (props.link) {
-      event.stopPropagation()
-    } else {
+    if (!props.link) {
       event.preventDefault()
     }
   }

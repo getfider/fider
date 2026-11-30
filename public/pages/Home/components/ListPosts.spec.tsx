@@ -32,25 +32,25 @@ const post: Post = {
 
 describe("<ListPosts />", () => {
   const onPostClick = jest.fn()
+  const onTagClick = jest.fn()
 
   beforeEach(() => {
     onPostClick.mockClear()
+    onTagClick.mockClear()
     render(
       <FiderContext.Provider value={fiderMock.notAuthenticated()}>
-        <ListPosts posts={[post]} tags={[tag]} emptyText="" onPostClick={onPostClick} />
+        <ListPosts posts={[post]} tags={[tag]} emptyText="" onPostClick={onPostClick} onTagClick={onTagClick} />
       </FiderContext.Provider>
     )
   })
 
-  test("links tags to the tag filter", () => {
-    expect(screen.getByRole("link", { name: tag.name })).toHaveAttribute("href", "/?tags=bug")
-  })
+  test("selects the tag without navigating or opening the post", () => {
+    const allowed = fireEvent.click(screen.getByTitle(tag.name))
 
-  test("allows tag navigation without opening the post", () => {
-    const allowed = fireEvent.click(screen.getByRole("link", { name: tag.name }))
-
+    expect(onTagClick).toHaveBeenCalledTimes(1)
+    expect(onTagClick).toHaveBeenCalledWith(tag)
     expect(onPostClick).not.toHaveBeenCalled()
-    expect(allowed).toBe(true)
+    expect(allowed).toBe(false)
   })
 
   test("opens the post when its title is clicked", () => {
@@ -58,5 +58,6 @@ describe("<ListPosts />", () => {
 
     expect(onPostClick).toHaveBeenCalledTimes(1)
     expect(onPostClick).toHaveBeenCalledWith(post.number, post.slug)
+    expect(onTagClick).not.toHaveBeenCalled()
   })
 })

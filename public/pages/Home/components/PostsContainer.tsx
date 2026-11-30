@@ -140,6 +140,12 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
     this.changeFilterCriteria({ filterState }, true)
   }
 
+  private handleTagClick = (tag: Tag) => {
+    const { filterState } = this.state
+    if (filterState.tags.includes(tag.slug)) return
+    this.changeFilterCriteria({ filterState: { ...filterState, tags: [...filterState.tags, tag.slug], noTags: false } }, true)
+  }
+
   private handleSearchFilterChanged = (query: string) => {
     this.changeFilterCriteria({ query }, true)
   }
@@ -196,6 +202,7 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
             tags={this.props.tags}
             emptyText={i18n._({ id: "home.postscontainer.label.noresults", message: "No results matched your search, try something different." })}
             onPostClick={this.props.onPostClick}
+            onTagClick={this.handleTagClick}
           />
           {this.state.loading && <Loader />}
           {showMoreLink && (
