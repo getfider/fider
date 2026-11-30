@@ -49,12 +49,12 @@ const functions: StringObject<FunctionSpecification> = {
   markdown: {
     params: [{ type: "string", desc: "The input string containing Markdown to parse" }],
     description: "Convert Markdown to HTML-escaped plain text",
-    info: "For example, Tom & Jerry becomes Tom &amp; Jerry. Use plaintext to get the text as typed",
+    info: "For example, Tom & Jerry becomes Tom &amp; Jerry. Use it for receivers that display HTML",
   },
   plaintext: {
     params: [{ type: "string", desc: "The input string containing Markdown to convert" }],
     description: "Convert Markdown to plain text, as typed",
-    info: "The output is not escaped: wrap it in quote for a JSON field, or in slack for a Slack message",
+    info: "Nothing is escaped, and escaped text such as &lt;script&gt; becomes real markup again. Never send it to a receiver that displays HTML: use markdown there. Wrap it in quote for a JSON field, or in slack for a Slack message",
   },
   format: {
     params: [
@@ -81,7 +81,7 @@ const functions: StringObject<FunctionSpecification> = {
   slack: {
     params: [{ type: "string", desc: "The input string to escape" }],
     description: "Escape &, < and > for a Slack message",
-    info: "Use it on every user-supplied value sent to Slack, so that text like <!channel> is not read as a mention or link",
+    info: "Use it on every user-supplied value sent to Slack, so that text like <!channel> is not read as a mention or link. Apply it last, right before quote or escape: plaintext or markdown after slack decodes the escaping again. Truncate before it, as in slack (truncate .post_title 100)",
     link: "https://docs.slack.dev/messaging/formatting-message-text",
   },
   urlquery: {
@@ -100,9 +100,16 @@ const functions: StringObject<FunctionSpecification> = {
 const textExample = 'A new post entitled "{{ .post_title }}" has been created by {{ .author_name }}.'
 const jsonExample = `{
   "title": "New post: {{ escape .post_title }}",
-  "content": {{ quote .post_description }},
+  "content": {{ quote (plaintext .post_description) }},
   "user": {{ quote .author_name }},
   "date": {{ format "2006-01-02T15:04:05-0700" .post_created_at | quote }}
+}`
+const slackExample = `{
+  "text": "New post: <{{ escape .post_url }}|{{ escape (slack .post_title) }}>\\n{{ escape (slack (plaintext .post_description)) }}"
+}`
+const discordExample = `{
+  "content": {{ quote (printf "New post: %s\\n%s" .post_title (plaintext .post_description)) }},
+  "allowed_mentions": { "parse": [] }
 }`
 
 export const WebhookTemplateInfoModal = (props: WebhookTemplateInfoProps) => {
@@ -134,6 +141,18 @@ export const WebhookTemplateInfoModal = (props: WebhookTemplateInfoProps) => {
               yourself by calling the appropriate function depending of your situation. Example:
             </p>
             <pre className="text-left">{jsonExample}</pre>
+            <p>
+              Some receivers also give a meaning to characters within the text. Slack reads <code>&lt;...&gt;</code> as a mention or a link, so escape the
+              values from users with <code>slack</code>, applied last:
+            </p>
+            <pre className="text-left">{slackExample}</pre>
+            <p>
+              Discord pings on <code>@everyone</code>, <code>@here</code> and user or role mentions, so turn mentions off with <code>allowed_mentions</code>:
+            </p>
+            <pre className="text-left">{discordExample}</pre>
+            <p>
+              <code>plaintext</code> sends the text as typed and must not go to a receiver that displays HTML. Use <code>markdown</code> there.
+            </p>
             <Button href="https://pkg.go.dev/text/template" target="_blank" variant="primary">
               Official Go templates documentation
             </Button>

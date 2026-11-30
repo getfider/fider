@@ -1,10 +1,10 @@
 package tpl
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
-	"strconv"
 	"strings"
 	"time"
 
@@ -80,6 +80,13 @@ var templateFunctions = map[string]any{
 	},
 }
 
+// quote returns text as a JSON string. strconv.Quote is not used because it
+// writes escapes such as \v and \x00 that are not valid JSON.
 func quote(text any) string {
-	return strconv.Quote(fmt.Sprintf("%v", text))
+	var buf strings.Builder
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	// encoding a string cannot fail: invalid UTF-8 is replaced with U+FFFD.
+	_ = enc.Encode(fmt.Sprintf("%v", text))
+	return strings.TrimSuffix(buf.String(), "\n")
 }

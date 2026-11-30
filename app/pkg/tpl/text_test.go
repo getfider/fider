@@ -95,3 +95,37 @@ func TestTextTemplate_PlainTextAndSlack_QuotedAsJSON(t *testing.T) {
 	Expect(payload["content"]).Equals("Run echo \"C:\\temp\"\nTom & Jerry > List<String> <!channel>")
 	Expect(payload["text"]).Equals("Run echo \"C:\\temp\"\nTom &amp; Jerry &gt; List&lt;String&gt; &lt;!channel&gt;")
 }
+
+func TestTextTemplate_Quote_ControlCharactersAreValidJSON(t *testing.T) {
+	RegisterT(t)
+
+	// strconv.Quote wrote these as \v, \x00 and \x7f, which JSON rejects.
+	for _, input := range []string{"a\vb", "a\x00b", "a\x7fb"} {
+		tmpl, err := tpl.GetTextTemplate("test", `{"raw": {{ quote .description }}, "escaped": "{{ escape .description }}", "content": {{ quote (plaintext .description) }}}`)
+		Expect(err).IsNil()
+
+		result, err := tpl.Execute(tmpl, map[string]any{"description": input})
+		Expect(err).IsNil()
+
+		var payload map[string]string
+		Expect(json.Unmarshal([]byte(result), &payload)).IsNil()
+		Expect(payload["raw"]).Equals(input)
+		Expect(payload["escaped"]).Equals(input)
+	}
+}
+
+func TestTextTemplate_Slack_MustBeAppliedLast(t *testing.T) {
+	RegisterT(t)
+
+	render := func(text string) string {
+		tmpl, err := tpl.GetTextTemplate("test", text)
+		Expect(err).IsNil()
+		result, err := tpl.Execute(tmpl, map[string]any{"title": "<!channel> Free pizza"})
+		Expect(err).IsNil()
+		return result
+	}
+
+	Expect(render(`{{ slack (plaintext .title) }}`)).Equals("&lt;!channel&gt; Free pizza")
+	// plaintext decodes the entities again, so the mention would notify the channel.
+	Expect(render(`{{ plaintext (slack .title) }}`)).Equals("<!channel> Free pizza")
+}
