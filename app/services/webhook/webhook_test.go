@@ -2,8 +2,10 @@ package webhook_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
+	"github.com/getfider/fider/app"
 	"github.com/getfider/fider/app/models/cmd"
 	"github.com/getfider/fider/app/models/entity"
 	"github.com/getfider/fider/app/models/enum"
@@ -47,4 +49,27 @@ func TestTriggerWebhooks_BlocksPrivateNetworkTargets(t *testing.T) {
 	Expect(httpclientmock.CommandsHistory).HasLen(1)
 	Expect(httpclientmock.CommandsHistory[0].URL).Equals("https://203.0.113.10/hook")
 	Expect(httpclientmock.CommandsHistory[0].BlockPrivateNetworkTargets).IsTrue()
+}
+
+// The preview must accept the same template functions as a real webhook.
+func TestPreviewWebhook_PlainTextAndSlack(t *testing.T) {
+	RegisterT(t)
+	bus.Init(webhook.Service{})
+
+	ctx := context.WithValue(context.Background(), app.UserCtxKey, &entity.User{ID: 1, Name: "Jon <!channel> & co"})
+	ctx = context.WithValue(ctx, app.TenantCtxKey, &entity.Tenant{ID: 1, Name: "Demo"})
+
+	preview := &cmd.PreviewWebhook{
+		Type:    enum.WebhookNewPost,
+		Url:     "https://example.com/hook",
+		Content: `{"text": {{ quote (slack .author_name) }}, "content": {{ quote (plaintext .post_description) }}}`,
+	}
+	Expect(bus.Dispatch(ctx, preview)).IsNil()
+	Expect(preview.Result.Content.Error).Equals("")
+
+	var payload map[string]string
+	Expect(json.Unmarshal([]byte(preview.Result.Content.Value), &payload)).IsNil()
+	Expect(payload["text"]).Equals("Jon &lt;!channel&gt; &amp; co")
+	Expect(payload["content"]).ContainsSubstring("Those data are fake.\n")
+	Expect(payload["content"]).ContainsSubstring("to convert Markdown to")
 }

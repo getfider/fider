@@ -48,8 +48,13 @@ const functions: StringObject<FunctionSpecification> = {
   },
   markdown: {
     params: [{ type: "string", desc: "The input string containing Markdown to parse" }],
-    description: "Parse Markdown to HTML from the input data",
-    info: "When parsing, input is sanitized from HTML to prevent XSS attacks",
+    description: "Convert Markdown to HTML-escaped plain text",
+    info: "For example, Tom & Jerry becomes Tom &amp; Jerry. Use plaintext to get the text as typed",
+  },
+  plaintext: {
+    params: [{ type: "string", desc: "The input string containing Markdown to convert" }],
+    description: "Convert Markdown to plain text, as typed",
+    info: "The output is not escaped: wrap it in quote for a JSON field, or in slack for a Slack message",
   },
   format: {
     params: [
@@ -72,6 +77,12 @@ const functions: StringObject<FunctionSpecification> = {
     params: [{ type: "string", desc: "The input string to escape" }],
     description: "Escape inner special characters of a string, without enquoting it",
     info: "You should use this function when using a value within an enquoted string",
+  },
+  slack: {
+    params: [{ type: "string", desc: "The input string to escape" }],
+    description: "Escape &, < and > for a Slack message",
+    info: "Use it on every user-supplied value sent to Slack, so that text like <!channel> is not read as a mention or link",
+    link: "https://docs.slack.dev/messaging/formatting-message-text",
   },
   urlquery: {
     params: [{ type: "string", desc: "The input string to encode as URL query value" }],
