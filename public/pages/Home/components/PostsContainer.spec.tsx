@@ -1,7 +1,7 @@
 import React from "react"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { Post, PostStatus, Tag, UserRole, UserStatus } from "@fider/models"
-import { actions, FiderContext, navigator } from "@fider/services"
+import { http, FiderContext, navigator } from "@fider/services"
 import { fiderMock } from "@fider/services/testing"
 import { PostsContainer } from "./PostsContainer"
 
@@ -35,7 +35,7 @@ describe("<PostsContainer />", () => {
 
   beforeEach(() => {
     jest.useFakeTimers()
-    jest.spyOn(actions, "searchPosts").mockImplementation(jest.fn().mockResolvedValue({ ok: true, data: [post] }))
+    jest.spyOn(http, "get").mockResolvedValue({ ok: true, data: [post] })
     jest.spyOn(navigator, "replaceState").mockImplementation((path) => window.history.replaceState({}, "", path))
   })
 
@@ -63,10 +63,8 @@ describe("<PostsContainer />", () => {
       jest.advanceTimersByTime(500)
     })
 
-    expect(actions.searchPosts).toHaveBeenCalledTimes(1)
-    expect(actions.searchPosts).toHaveBeenCalledWith(
-      expect.objectContaining({ tags: ["bug"], statuses: ["planned"], query: "export", view: "recent", noTags: false })
-    )
+    expect(http.get).toHaveBeenCalledTimes(1)
+    expect(http.get).toHaveBeenCalledWith("/api/v1/posts?tags=bug&statuses=planned&query=export&view=recent")
     const params = new URLSearchParams(window.location.search)
     expect(params.get("tags")).toBe("bug")
     expect(params.get("statuses")).toBe("planned")
@@ -85,7 +83,7 @@ describe("<PostsContainer />", () => {
       jest.advanceTimersByTime(500)
     })
 
-    expect(actions.searchPosts).not.toHaveBeenCalled()
+    expect(http.get).not.toHaveBeenCalled()
     expect(window.location.href).toBe(originalTagURL)
   })
 })
