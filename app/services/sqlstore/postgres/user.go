@@ -48,6 +48,18 @@ func blockUser(ctx context.Context, c *cmd.BlockUser) error {
 	})
 }
 
+func rotateUserSecurityStamp(ctx context.Context, c *cmd.RotateUserSecurityStamp) error {
+	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
+		if _, err := trx.Execute(
+			"UPDATE users SET security_stamp = $3 WHERE id = $1 AND tenant_id = $2",
+			c.UserID, tenant.ID, generateSecurityStamp(),
+		); err != nil {
+			return errors.Wrap(err, "failed to rotate user security stamp")
+		}
+		return nil
+	})
+}
+
 func unblockUser(ctx context.Context, c *cmd.UnblockUser) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
 		if _, err := trx.Execute(

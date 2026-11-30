@@ -447,6 +447,22 @@ func TestUserStorage_BlockUser(t *testing.T) {
 	Expect(getUser.Result.Status).Equals(enum.UserActive)
 }
 
+func TestUserStorage_RotateUserSecurityStamp(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	getJon := &query.GetUserByID{UserID: 1, TenantID: demoTenant.ID}
+	getArya := &query.GetUserByID{UserID: 2, TenantID: demoTenant.ID}
+	err := bus.Dispatch(demoTenantCtx, getJon, getArya)
+	Expect(err).IsNil()
+	jonBefore, aryaBefore := getJon.Result.SecurityStamp, getArya.Result.SecurityStamp
+
+	err = bus.Dispatch(demoTenantCtx, &cmd.RotateUserSecurityStamp{UserID: 1}, getJon, getArya)
+	Expect(err).IsNil()
+	Expect(getJon.Result.SecurityStamp).NotEquals(jonBefore)
+	Expect(getArya.Result.SecurityStamp).Equals(aryaBefore)
+}
+
 func TestUserStorage_SearchUsers_ByLevel(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
