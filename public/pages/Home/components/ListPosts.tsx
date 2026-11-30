@@ -14,6 +14,7 @@ interface ListPostsProps {
   minimalView?: boolean
   showStatus?: boolean
   onPostClick?: (postNumber: number, slug: string) => void
+  onTagClick?: (tag: Tag) => void
 }
 
 const ListPostItem = (props: {
@@ -22,6 +23,7 @@ const ListPostItem = (props: {
   tags: Tag[]
   showStatus?: boolean
   onPostClick?: (postNumber: number, slug: string) => void
+  onTagClick?: (tag: Tag) => void
 }) => {
   const fider = useFider()
   const isModerationEnabled = fider.session.tenant.isModerationEnabled
@@ -29,6 +31,7 @@ const ListPostItem = (props: {
   const votes = props.post.votesCount
 
   const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if ((e.target as Element).closest("a") !== e.currentTarget) return
     if (props.onPostClick) {
       e.preventDefault()
       props.onPostClick(props.post.number, props.post.slug)
@@ -58,7 +61,9 @@ const ListPostItem = (props: {
         {props.tags.length >= 1 && (
           <HStack spacing={0} className="gap-x-4 flex-wrap">
             {props.tags.map((tag) => (
-              <ShowTag key={tag.id} tag={tag} />
+              <span key={tag.id} onClick={() => props.onTagClick?.(tag)}>
+                <ShowTag tag={tag} />
+              </span>
             ))}
           </HStack>
         )}
@@ -152,6 +157,7 @@ export const ListPosts = (props: ListPostsProps) => {
               tags={props.tags.filter((tag) => post.tags.indexOf(tag.slug) >= 0)}
               showStatus={props.showStatus}
               onPostClick={props.onPostClick}
+              onTagClick={props.onTagClick}
             />
           ))}
         </>
