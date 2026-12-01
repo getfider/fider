@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Page not found",
   "error.unauthorized.text": "You need to sign in before accessing this page.",
   "error.unauthorized.title": "Unauthorized",
+  "freeplan.limit.notice": "Nice work, you've got 250 posts! It also means you've reached the limit of our free plan. <0>Please head to billing and switch-up to the Pro plan</0>. Thanks",
   "header.nav.feedback": "All Feedback",
   "header.nav.roadmap": "Roadmap",
   "home.filter.label": "Filter",

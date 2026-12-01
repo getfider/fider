@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Nie odnaleziono strony",
   "error.unauthorized.text": "Nie masz uprawnień do przeglądania tej strony.",
   "error.unauthorized.title": "Brak autoryzacji",
+  "freeplan.limit.notice": "Dobra robota, masz 250 postów! Oznacza to również, że osiągnąłeś limit naszego darmowego planu. <0>Przejdź do rozliczeń i przełącz się na plan Pro</0>. Dzięki",
   "header.nav.feedback": "Wszystkie opinie",
   "header.nav.roadmap": "Mapa drogowa",
   "home.filter.label": "Filtr",

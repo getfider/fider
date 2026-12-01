@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Sayfa bulunamadı",
   "error.unauthorized.text": "Bu sayfayı görüntülemek için yetkiniz yok.",
   "error.unauthorized.title": "Yetkili Değil",
+  "freeplan.limit.notice": "Tebrikler, 250 gönderiye ulaştınız! Bu aynı zamanda ücretsiz planımızın limitine ulaştığınız anlamına da geliyor. <0>Lütfen faturalandırma bölümüne gidin ve Pro plana geçin</0>. Teşekkürler",
   "header.nav.feedback": "Tüm Geri Bildirimler",
   "header.nav.roadmap": "Yol Haritası",
   "home.filter.label": "Filtre",

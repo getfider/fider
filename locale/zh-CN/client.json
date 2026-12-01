@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "未找到页面",
   "error.unauthorized.text": "您无权查看此页面.",
   "error.unauthorized.title": "未经授权",
+  "freeplan.limit.notice": "干得漂亮！你已经发布了 250 篇帖子！这也意味着你已经达到了免费套餐的上限。<0>请前往“账单”页面升级到专业版套餐</0>。谢谢！",
   "header.nav.feedback": "所有反馈",
   "header.nav.roadmap": "路线图",
   "home.filter.label": "筛选",

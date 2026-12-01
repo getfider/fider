@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "ページが見つかりません",
   "error.unauthorized.text": "このページを閲覧する権限がありません。",
   "error.unauthorized.title": "権限がありません",
+  "freeplan.limit.notice": "素晴らしいですね！投稿数が250件に達しました！これは、無料プランの上限に達したことを意味します。<0>請求ページにアクセスして、プロプランにアップグレードしてください</0>。ありがとうございます。",
   "header.nav.feedback": "すべてのフィードバック",
   "header.nav.roadmap": "ロードマップ",
   "home.filter.label": "フィルタ",

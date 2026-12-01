@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Pagina niet gevonden",
   "error.unauthorized.text": "Je bent niet bevoegd om deze pagina te bekijken.",
   "error.unauthorized.title": "Geen toegang",
+  "freeplan.limit.notice": "Goed gedaan, je hebt 250 berichten geplaatst! Dit betekent ook dat je de limiet van ons gratis abonnement hebt bereikt. <0>Ga naar de facturering en upgrade naar het Pro-abonnement.</0> Bedankt",
   "header.nav.feedback": "Alle feedback",
   "header.nav.roadmap": "Routekaart",
   "home.filter.label": "Filter",
