@@ -2,7 +2,7 @@ import "@fider/assets/styles/index.scss"
 
 import React, { Suspense, startTransition, useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { AppShell, ErrorBoundary, Loader, ReadOnlyNotice, FreePlanLimitNotice, DevBanner } from "@fider/components"
+import { AppShell, ErrorBoundary, Loader, ReadOnlyNotice, DevBanner } from "@fider/components"
 import { classSet, Fider, FiderContext, actions, activateI18N, navigator } from "@fider/services"
 
 import { I18n } from "@lingui/core"
@@ -113,7 +113,6 @@ const bootstrapApp = (i18n: I18n) => {
             <FiderContext.Provider value={fider}>
               <DevBanner />
               <ReadOnlyNotice />
-              <FreePlanLimitNotice />
               <App />
             </FiderContext.Provider>
           </I18nProvider>

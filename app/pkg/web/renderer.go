@@ -10,7 +10,6 @@ import (
 	"sync"
 
 	"github.com/getfider/fider/app/models/dto"
-	"github.com/getfider/fider/app/models/enum"
 
 	"github.com/getfider/fider/app/models/query"
 	"github.com/getfider/fider/app/pkg/bus"
@@ -191,7 +190,7 @@ func (r *Renderer) PageData(statusCode int, props Props, ctx *Context) Map {
 
 	if ctx.IsAuthenticated() {
 		u := ctx.User()
-		user := Map{
+		public["user"] = &Map{
 			"id":              u.ID,
 			"name":            u.Name,
 			"email":           u.Email,
@@ -204,39 +203,9 @@ func (r *Renderer) PageData(statusCode int, props Props, ctx *Context) Map {
 			"isCollaborator":  u.IsCollaborator(),
 			"isTrusted":       u.IsTrusted,
 		}
-		if isOverFreePlanLimit(ctx) {
-			user["isOverFreePlanLimit"] = true
-		}
-		public["user"] = &user
 	}
 
 	return public
-}
-
-// FreePlanPostLimit is the number of posts the hosted free plan includes
-const FreePlanPostLimit = 250
-
-// isOverFreePlanLimit is true for admins of a hosted, non-Pro tenant with too many posts.
-// The checks are ordered so ordinary requests never hit the database.
-func isOverFreePlanLimit(ctx *Context) bool {
-	tenant := ctx.Tenant()
-	if !ctx.User().IsAdministrator() || !env.IsBillingEnabled() || tenant == nil || tenant.IsPro {
-		return false
-	}
-
-	q := &query.CountPostPerStatus{}
-	if err := bus.Dispatch(ctx, q); err != nil {
-		log.Error(ctx, errors.Wrap(err, "failed to count posts for free plan limit"))
-		return false
-	}
-
-	total := 0
-	for status, count := range q.Result {
-		if status != enum.PostDeleted {
-			total += count
-		}
-	}
-	return total >= FreePlanPostLimit
 }
 
 // Render a template based on parameters
