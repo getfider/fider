@@ -73,10 +73,15 @@ var templateFunctions = map[string]any{
 		return quoted[1 : len(quoted)-1]
 	},
 	"truncate": func(input string, length int) string {
-		if len([]rune(input)) > length {
-			input = string([]rune(input)[:length-3]) + "..."
+		runes := []rune(input)
+		if len(runes) <= length {
+			return input
 		}
-		return input
+		// Too short to fit "...": cut without it rather than slicing out of range.
+		if length < 3 {
+			return string(runes[:max(length, 0)])
+		}
+		return string(runes[:length-3]) + "..."
 	},
 }
 
