@@ -41,3 +41,24 @@ func TestTextTemplate_Markdown_QuotedAsJSON(t *testing.T) {
 	Expect(json.Unmarshal([]byte(result), &payload)).IsNil()
 	Expect(payload["m"]).Equals("Tom &amp; Jerry\nUse List&lt;String&gt; &gt; &lt;!channel&gt;")
 }
+
+func TestTextTemplate_Truncate(t *testing.T) {
+	RegisterT(t)
+
+	for length, expected := range map[int]string{
+		10: "Hello W...",
+		5:  "He...",
+		3:  "...",
+		2:  "He",
+		0:  "",
+		-1: "",
+		50: "Hello World",
+	} {
+		tmpl, err := tpl.GetTextTemplate("test", "{{ truncate .title .length }}")
+		Expect(err).IsNil()
+
+		result, err := tpl.Execute(tmpl, map[string]any{"title": "Hello World", "length": length})
+		Expect(err).IsNil()
+		Expect(result).Equals(expected)
+	}
+}
