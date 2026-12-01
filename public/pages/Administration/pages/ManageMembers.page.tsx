@@ -44,7 +44,7 @@ const UserListItem = (props: UserListItemProps) => {
 
   return (
     <div
-      className={`border-b border-gray-200 grid gap-4 py-4 px-4 flex-items-center bg-white hover ${props.isLast ? "rounded-md-b" : ""}`}
+      className={`border-b border-gray-200 grid sm:block gap-4 py-4 px-4 flex-items-center bg-white hover ${props.isLast ? "rounded-md-b" : ""}`}
       style={{ gridTemplateColumns: "minmax(200px, 1fr) minmax(280px, 2fr) minmax(120px, 150px) 100px" }}
     >
       <HStack>
@@ -61,7 +61,7 @@ const UserListItem = (props: UserListItemProps) => {
       <div className="flex justify-end relative">
         {Fider.session.user.id !== props.user.id && Fider.session.user.isAdministrator && (
           <div className="relative z-10">
-            <Dropdown renderHandle={<Icon sprite={IconDotsHorizontal} width="16" height="16" />}>
+            <Dropdown fullsceenSm renderHandle={<Icon sprite={IconDotsHorizontal} width="16" height="16" />}>
               {levels.map(({ level, label }) => (
                 <Dropdown.ListItem key={level} onClick={level === current ? undefined : () => props.onChangeLevel(props.user, level)}>
                   {level === current ? <Icon sprite={IconCheck} className="mr-2" width="16" height="16" /> : <span className="w-4 mr-2" />}
@@ -201,6 +201,7 @@ export default function ManageMembersPage(props: ManageMembersPageProps) {
           />
         </div>
         <Dropdown
+          fullsceenSm
           renderHandle={
             <div className="flex flex-items-center h-10 text-medium text-xs rounded-md uppercase border border-gray-400 text-gray-800 p-2 px-3 hover">
               <Icon sprite={HeroIconFilter} className="h-5 pr-1" />
@@ -222,7 +223,7 @@ export default function ManageMembersPage(props: ManageMembersPageProps) {
 
       <VStack className="rounded-md border border-gray-200 relative">
         <div
-          className="grid rounded-md-t gap-4 py-3 px-4 bg-gray-100 text-category"
+          className="grid sm:hidden rounded-md-t gap-4 py-3 px-4 bg-gray-100 text-category"
           style={{ gridTemplateColumns: "minmax(200px, 1fr) minmax(280px, 2fr) minmax(120px, 150px) 100px" }}
         >
           <div>Name</div>
