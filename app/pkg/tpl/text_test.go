@@ -129,3 +129,24 @@ func TestTextTemplate_Slack_MustBeAppliedLast(t *testing.T) {
 	// plaintext decodes the entities again, so the mention would notify the channel.
 	Expect(render(`{{ plaintext (slack .title) }}`)).Equals("<!channel> Free pizza")
 }
+
+func TestTextTemplate_Truncate(t *testing.T) {
+	RegisterT(t)
+
+	for length, expected := range map[int]string{
+		10: "Hello W...",
+		5:  "He...",
+		3:  "...",
+		2:  "He",
+		0:  "",
+		-1: "",
+		50: "Hello World",
+	} {
+		tmpl, err := tpl.GetTextTemplate("test", "{{ truncate .title .length }}")
+		Expect(err).IsNil()
+
+		result, err := tpl.Execute(tmpl, map[string]any{"title": "Hello World", "length": length})
+		Expect(err).IsNil()
+		Expect(result).Equals(expected)
+	}
+}
