@@ -5,11 +5,15 @@ const fs = require("fs")
 const path = require("path")
 const { TranslationServiceClient } = require("@google-cloud/translate").v3
 
-const client = new TranslationServiceClient()
+let client // created on first use so --list needs no Google credentials
 
 const args = process.argv.slice(2)
 const dryRun = args.includes("--dry")
+const listOnly = args.includes("--list") // print the empty keys that would be translated, without calling Google
 const localeArg = args.find((arg) => arg.startsWith("--locale="))?.split("=")[1]
+const keysArg = args.find((arg) => arg.startsWith("--keys="))?.split("=")[1]
+const onlyKeys = keysArg ? new Set(keysArg.split(",").map((k) => k.trim())) : null // e.g. --keys=action.reply,freeplan.limit.notice
+const isWanted = (key) => !onlyKeys || onlyKeys.has(key)
 
 const localesDir = path.resolve(__dirname, "../locale")
 const baseLang = "en"
@@ -50,6 +54,7 @@ function restorePlaceholders(text, placeholders) {
 }
 
 async function translateText(text, targetLang) {
+  client ??= new TranslationServiceClient()
   const projectId = await client.getProjectId()
   const parent = `projects/${projectId}/locations/global`
 
@@ -87,7 +92,15 @@ async function translateText(text, targetLang) {
 
       let changed = false
 
+      if (listOnly) {
+        const missing = Object.keys(enJson).filter((key) => isWanted(key) && !localeJson[key])
+        console.log(`${locale}/${file}: ${missing.length} to translate`)
+        missing.forEach((key) => console.log(`  ${key}`))
+        continue
+      }
+
       for (const [key, enVal] of Object.entries(enJson)) {
+        if (!isWanted(key)) continue
         const locVal = localeJson[key]
         if (locVal) continue // There is already a translation, skip it
 

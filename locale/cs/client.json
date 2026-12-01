@@ -47,7 +47,7 @@
   "error.pagenotfound.title": "Stránka nenalezena",
   "error.unauthorized.text": "Před zobrazením této stránky se musíte přihlásit.",
   "error.unauthorized.title": "Neautorizováno",
-  "freeplan.limit.notice": "",
+  "freeplan.limit.notice": "Skvělá práce, máte 250 příspěvků! Znamená to také, že jste dosáhli limitu našeho bezplatného tarifu. <0>Přejděte prosím do fakturace a přepněte na tarif Pro</0>. Děkujeme.",
   "header.nav.feedback": "Veškerá zpětná vazba",
   "header.nav.roadmap": "Plán",
   "home.filter.label": "Filtr",

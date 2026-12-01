@@ -47,7 +47,7 @@
   "error.pagenotfound.title": "Die Seite wurde nicht gefunden",
   "error.unauthorized.text": "Du bist nicht berechtigt, diese Seite anzuschauen.",
   "error.unauthorized.title": "Nicht berechtigt",
-  "freeplan.limit.notice": "",
+  "freeplan.limit.notice": "Super, du hast bereits 250 Beiträge verfasst! Damit hast du das Limit unseres kostenlosen Tarifs erreicht. <0>Bitte gehe zu deinen Abrechnungseinstellungen und wechsle zum Pro-Tarif.</0> Danke.",
   "header.nav.feedback": "Alle Rückmeldungen",
   "header.nav.roadmap": "",
   "home.filter.label": "Filter",

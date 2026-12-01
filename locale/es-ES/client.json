@@ -47,7 +47,7 @@
   "error.pagenotfound.title": "Página no encontrada",
   "error.unauthorized.text": "No estás autorizado para ver esta página.",
   "error.unauthorized.title": "No está autorizado",
-  "freeplan.limit.notice": "",
+  "freeplan.limit.notice": "¡Buen trabajo, ya tienes 250 publicaciones! Esto también significa que has alcanzado el límite de nuestro plan gratuito. <0>Por favor, ve a facturación y cambia al plan Pro</0>. Gracias.",
   "header.nav.feedback": "Todos los comentarios",
   "header.nav.roadmap": "Hoja de ruta",
   "home.filter.label": "Filtrar",

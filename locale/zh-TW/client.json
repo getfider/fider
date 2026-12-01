@@ -47,7 +47,7 @@
   "error.pagenotfound.title": "找不到頁面",
   "error.unauthorized.text": "您需要先登入才能存取此頁面。",
   "error.unauthorized.title": "未授權",
-  "freeplan.limit.notice": "",
+  "freeplan.limit.notice": "幹得漂亮！你已經發布了 250 篇文章！這也意味著你已經達到了免費套餐的上限。<0>請前往「帳單」頁面升級至專業版套餐</0>。謝謝！",
   "header.nav.feedback": "所有回饋",
   "header.nav.roadmap": "路線圖",
   "home.filter.label": "篩選",
