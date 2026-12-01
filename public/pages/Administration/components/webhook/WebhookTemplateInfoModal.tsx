@@ -81,7 +81,7 @@ const functions: StringObject<FunctionSpecification> = {
   slack: {
     params: [{ type: "string", desc: "The input string to escape" }],
     description: "Escape &, < and > for a Slack message",
-    info: "Use it on every user-supplied value sent to Slack, so that text like <!channel> is not read as a mention or link. Apply it last, right before quote or escape: plaintext or markdown after slack decodes the escaping again. Truncate before it, as in slack (truncate .post_title 100)",
+    info: "Use it on every user-supplied value sent to Slack, so that text like <!channel> is not read as a mention or link. Apply it last, right before quote or escape: plaintext after slack undoes the escaping. Don't combine slack with markdown. Truncate before it, as in slack (truncate .post_title 100)",
     link: "https://docs.slack.dev/messaging/formatting-message-text",
   },
   urlquery: {
@@ -108,7 +108,7 @@ const slackExample = `{
   "text": "New post: <{{ escape .post_url }}|{{ escape (slack .post_title) }}>\\n{{ escape (slack (plaintext .post_description)) }}"
 }`
 const discordExample = `{
-  "content": {{ quote (printf "New post: %s\\n%s" .post_title (plaintext .post_description)) }},
+  "content": {{ quote (printf "New post: %s\\n%s" .post_title (truncate (plaintext .post_description) 1800)) }},
   "allowed_mentions": { "parse": [] }
 }`
 
@@ -147,7 +147,8 @@ export const WebhookTemplateInfoModal = (props: WebhookTemplateInfoProps) => {
             </p>
             <pre className="text-left">{slackExample}</pre>
             <p>
-              Discord pings on <code>@everyone</code>, <code>@here</code> and user or role mentions, so turn mentions off with <code>allowed_mentions</code>:
+              Discord pings on <code>@everyone</code>, <code>@here</code> and user or role mentions, so turn mentions off with <code>allowed_mentions</code>. It
+              also rejects a <code>content</code> longer than 2000 characters, which can disable the webhook, so truncate the description:
             </p>
             <pre className="text-left">{discordExample}</pre>
             <p>
