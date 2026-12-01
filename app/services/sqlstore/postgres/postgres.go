@@ -104,6 +104,7 @@ func (s Service) Init() {
 	bus.AddHandler(getAllUsersNames)
 	bus.AddHandler(searchUsers)
 	bus.AddHandler(rotateAllUserSecurityStamps)
+	bus.AddHandler(rotateUserSecurityStamp)
 
 	bus.AddHandler(createTenant)
 	bus.AddHandler(getFirstTenant)
