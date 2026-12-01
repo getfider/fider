@@ -183,7 +183,7 @@ export default class ManageAuthenticationPage extends AdminBasePage<ManageAuthen
                   )}
                 </HStack>
                 <div className="text-xs block my-1">{o.isEnabled ? enabled : disabled}</div>
-                <span className="text-muted">
+                <span className="text-muted text-break">
                   <strong>Client ID:</strong> {o.clientID} <br />
                   <strong>Callback URL:</strong> {o.callbackURL}
                 </span>
