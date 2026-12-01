@@ -10,13 +10,13 @@ export const FreePlanLimitNotice = () => {
   }
 
   return (
-    <Message alignment="center" type="warning">
+    <Message alignment="center" type="success">
       <Trans id="freeplan.limit.notice">
-        Good work, you&apos;ve reached 250 posts! That does mean you&apos;ve hit the limit of our free plan. Please{" "}
+        Nice work, you&apos;ve got 250 posts! It also means you&apos;ve reached the limit of our free plan.{" "}
         <a className="text-link" href="/admin/billing">
-          head over to billing and switch up to the Pro plan
+          Please head to billing and switch-up to the Pro plan
         </a>
-        . Thanks!
+        . Thanks
       </Trans>
     </Message>
   )
