@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Η σελίδα δεν βρέθηκε",
   "error.unauthorized.text": "Δεν έχετε δικαίωμα πρόσβασης σε αυτή τη σελίδα.",
   "error.unauthorized.title": "Χωρίς Εξουσιοδότηση",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "Όλα τα σχόλια",
   "header.nav.roadmap": "Χάρτης πορείας",
   "home.filter.label": "Φίλτρο",

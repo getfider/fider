@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "ページが見つかりません",
   "error.unauthorized.text": "このページを閲覧する権限がありません。",
   "error.unauthorized.title": "権限がありません",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "すべてのフィードバック",
   "header.nav.roadmap": "ロードマップ",
   "home.filter.label": "フィルタ",

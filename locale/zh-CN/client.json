@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "未找到页面",
   "error.unauthorized.text": "您无权查看此页面.",
   "error.unauthorized.title": "未经授权",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "所有反馈",
   "header.nav.roadmap": "路线图",
   "home.filter.label": "筛选",

@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Die Seite wurde nicht gefunden",
   "error.unauthorized.text": "Du bist nicht berechtigt, diese Seite anzuschauen.",
   "error.unauthorized.title": "Nicht berechtigt",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "Alle Rückmeldungen",
   "header.nav.roadmap": "",
   "home.filter.label": "Filter",

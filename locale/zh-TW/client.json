@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "找不到頁面",
   "error.unauthorized.text": "您需要先登入才能存取此頁面。",
   "error.unauthorized.title": "未授權",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "所有回饋",
   "header.nav.roadmap": "路線圖",
   "home.filter.label": "篩選",

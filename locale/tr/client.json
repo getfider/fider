@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Sayfa bulunamadı",
   "error.unauthorized.text": "Bu sayfayı görüntülemek için yetkiniz yok.",
   "error.unauthorized.title": "Yetkili Değil",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "Tüm Geri Bildirimler",
   "header.nav.roadmap": "Yol Haritası",
   "home.filter.label": "Filtre",

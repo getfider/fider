@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Stránka nenájdená",
   "error.unauthorized.text": "Nemáte oprávnenie na zobrazenie tejto stránky.",
   "error.unauthorized.title": "Neautorizovaný",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "Všetka spätná väzba",
   "header.nav.roadmap": "Plán",
   "home.filter.label": "Filtrovať",

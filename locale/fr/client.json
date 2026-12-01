@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Page non trouvée",
   "error.unauthorized.text": "Vous n'êtes pas autorisé à accéder à cette page.",
   "error.unauthorized.title": "Non autorisé",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "Tous les commentaires",
   "header.nav.roadmap": "Feuille de route",
   "home.filter.label": "Filtrer",

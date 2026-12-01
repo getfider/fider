@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Nie odnaleziono strony",
   "error.unauthorized.text": "Nie masz uprawnień do przeglądania tej strony.",
   "error.unauthorized.title": "Brak autoryzacji",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "Wszystkie opinie",
   "header.nav.roadmap": "Mapa drogowa",
   "home.filter.label": "Filtr",

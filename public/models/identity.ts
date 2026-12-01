@@ -79,4 +79,5 @@ export interface CurrentUser {
   isAdministrator: boolean
   isCollaborator: boolean
   isTrusted: boolean
+  isOverFreePlanLimit?: boolean
 }

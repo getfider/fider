@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "페이지를 찾을 수 없습니다",
   "error.unauthorized.text": "이 페이지를 볼 권한이 없습니다.",
   "error.unauthorized.title": "승인되지 않음",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "모든 피드백",
   "header.nav.roadmap": "로드맵",
   "home.filter.label": "필터",

@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Страница не найдена",
   "error.unauthorized.text": "Вы не можете просматривать эту страницу.",
   "error.unauthorized.title": "Не авторизован",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "Все отзывы",
   "header.nav.roadmap": "Дорожная карта",
   "home.filter.label": "Фильтр",

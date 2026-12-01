@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Sidan kunde inte hittas",
   "error.unauthorized.text": "Du har inte behörighet att se den här sidan.",
   "error.unauthorized.title": "Ej behörig",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "All feedback",
   "header.nav.roadmap": "Färdplan",
   "home.filter.label": "Filtrera",

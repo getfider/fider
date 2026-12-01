@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "الصفحة غير موجودة",
   "error.unauthorized.text": "لا تملك الصلاحيات لتصفح هذه الصفحة.",
   "error.unauthorized.title": "غير مخول",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "جميع التعليقات",
   "header.nav.roadmap": "خارطة الطريق",
   "home.filter.label": "فلتر",

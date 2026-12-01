@@ -47,6 +47,7 @@
   "error.pagenotfound.title": "Pagina niet gevonden",
   "error.unauthorized.text": "Je bent niet bevoegd om deze pagina te bekijken.",
   "error.unauthorized.title": "Geen toegang",
+  "freeplan.limit.notice": "",
   "header.nav.feedback": "Alle feedback",
   "header.nav.roadmap": "Routekaart",
   "home.filter.label": "Filter",
