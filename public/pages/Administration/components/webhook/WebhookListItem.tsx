@@ -110,7 +110,7 @@ export const WebhookListItem = (props: WebhookListItemProps) => {
 
   const renderViewMode = () => {
     return (
-      <HStack justify="between">
+      <HStack justify="between" spacing={0} className="flex-wrap gap-2">
         <HStack>
           <WebhookIcon status={props.webhook.status} />
           <h3 className="text-body nowrap">
