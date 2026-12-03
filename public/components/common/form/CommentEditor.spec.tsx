@@ -9,6 +9,8 @@ const fider = Fider.initialize({
   user: undefined,
 })
 
+const markdownToggle = (container: HTMLElement) => container.querySelector(".c-markdown-toggle") as HTMLElement
+
 const renderEditor = (props: Partial<React.ComponentProps<typeof CommentEditor>> = {}) =>
   render(
     <FiderContext.Provider value={fider}>
@@ -40,11 +42,11 @@ describe("<CommentEditor /> unsaved images", () => {
     const dataUrl = editorImages(container)[0].getAttribute("src")
     expect(dataUrl).toMatch(/^data:image\/png;base64,/)
 
-    fireEvent.click(screen.getByTitle("Markdown Mode"))
+    fireEvent.click(markdownToggle(container))
     const textarea = screen.getByTestId<HTMLTextAreaElement>("markdown-textarea")
     expect(textarea.value).toMatch(/^!\[\]\(fider-image:attachments\/[a-zA-Z0-9]+-pic\.png\)$/)
 
-    fireEvent.click(screen.getByTitle("Rich Text Mode"))
+    fireEvent.click(markdownToggle(container))
     await waitFor(() => expect(editorImages(container)).toHaveLength(1))
     expect(editorImages(container)[0].getAttribute("src")).toEqual(dataUrl)
   })
@@ -68,7 +70,7 @@ describe("<CommentEditor /> loading images on their own line", () => {
       const pm = container.querySelector(".ProseMirror") as HTMLElement
       expect(Array.from(pm.children).map((child) => child.tagName.toLowerCase())).not.toContain("img")
 
-      fireEvent.click(screen.getByTitle("Markdown Mode"))
+      fireEvent.click(markdownToggle(container))
       expect(screen.getByTestId<HTMLTextAreaElement>("markdown-textarea").value).toEqual(markdown)
     })
   })

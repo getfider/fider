@@ -79,5 +79,6 @@
   "email.delete_account_completed.subject": "Vaša stránka Fider {tenantName} bola odstránená",
   "email.delete_account_completed.text": "Vaša stránka Fider <strong>{tenantName}</strong> ({subdomain}) a všetky jej údaje boli natrvalo odstránené. Túto akciu nie je možné vrátiť späť.",
   "validation.custom.maximagepixels": "Rozmery obrázka sú príliš veľké. Nahrajte obrázok s nižším rozlíšením.",
-  "validation.custom.imageprocessingbusy": "Server je zaneprázdnený spracovaním iných obrázkov. Skúste to znova o chvíľu."
+  "validation.custom.imageprocessingbusy": "Server je zaneprázdnený spracovaním iných obrázkov. Skúste to znova o chvíľu.",
+  "validation.custom.invalidreplyparent": "Na tento komentár nemôžete odpovedať."
 }

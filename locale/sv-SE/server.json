@@ -79,5 +79,6 @@
   "email.delete_account_completed.subject": "Din Fider-webbplats {tenantName} har raderats",
   "email.delete_account_completed.text": "Din Fider-webbplats <strong>{tenantName}</strong> ({subdomain}) och all dess data har nu raderats permanent. Detta kan inte ångras.",
   "validation.custom.maximagepixels": "Bildens dimensioner är för stora. Vänligen ladda upp en bild med lägre upplösning.",
-  "validation.custom.imageprocessingbusy": "Servern är upptagen med att bearbeta andra bilder. Försök igen om en stund."
+  "validation.custom.imageprocessingbusy": "Servern är upptagen med att bearbeta andra bilder. Försök igen om en stund.",
+  "validation.custom.invalidreplyparent": "Du kan inte svara på den här kommentaren."
 }

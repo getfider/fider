@@ -80,5 +80,6 @@
   "email.delete_account_completed.subject": "あなたのFiderサイト{tenantName}は削除されました",
   "email.delete_account_completed.text": "あなたのFiderサイト<strong>{tenantName}</strong>（{subdomain}）とそのすべてのデータは完全に削除されました。この操作は元に戻せません。",
   "validation.custom.maximagepixels": "画像サイズが大きすぎます。解像度の低い画像をアップロードしてください。",
-  "validation.custom.imageprocessingbusy": "サーバーは現在、他の画像処理を行っています。しばらくしてからもう一度お試しください。"
+  "validation.custom.imageprocessingbusy": "サーバーは現在、他の画像処理を行っています。しばらくしてからもう一度お試しください。",
+  "validation.custom.invalidreplyparent": "このコメントには返信できません。"
 }

@@ -81,5 +81,6 @@
   "email.delete_account_completed.subject": "سایت فیدر شما {tenantName} حذف شده است",
   "email.delete_account_completed.text": "سایت Fider شما <strong>{tenantName}</strong> ({subdomain}) و تمام داده‌های آن اکنون به طور دائم حذف شده‌اند. این حذف قابل بازگشت نیست.",
   "validation.custom.maximagepixels": "ابعاد تصویر خیلی بزرگ است، لطفاً تصویری با وضوح پایین‌تر بارگذاری کنید.",
-  "validation.custom.imageprocessingbusy": "سرور مشغول پردازش تصاویر دیگر است. لطفاً چند لحظه دیگر دوباره امتحان کنید."
+  "validation.custom.imageprocessingbusy": "سرور مشغول پردازش تصاویر دیگر است. لطفاً چند لحظه دیگر دوباره امتحان کنید.",
+  "validation.custom.invalidreplyparent": "شما نمی‌توانید به این نظر پاسخ دهید."
 }
