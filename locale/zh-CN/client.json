@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "使用以下方式登录",
   "signin.name.placeholder": "你的名字",
   "validation.custom.maxattachments": "最多允许 {number} 个附件。",
-  "validation.custom.maximagesize": "图像大小必须小于{kilobytes}KB。"
+  "validation.custom.maximagesize": "图像大小必须小于{megabytes}MB。"
 }

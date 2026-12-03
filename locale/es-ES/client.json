@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "Iniciar sesión con",
   "signin.name.placeholder": "Su nombre",
   "validation.custom.maxattachments": "Se permite un máximo de {number} archivos adjuntos.",
-  "validation.custom.maximagesize": "El tamaño de la imagen debe ser menor que {kilobytes}KB."
+  "validation.custom.maximagesize": "El tamaño de la imagen debe ser menor que {megabytes}MB."
 }

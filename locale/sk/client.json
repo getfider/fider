@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "Prihlásiť sa pomocou",
   "signin.name.placeholder": "Vaše meno",
   "validation.custom.maxattachments": "Maximálny počet príloh je {number}.",
-  "validation.custom.maximagesize": "Veľkosť obrázka musí byť menšia ako {kilobytes}KB."
+  "validation.custom.maximagesize": "Veľkosť obrázka musí byť menšia ako {megabytes}MB."
 }

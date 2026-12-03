@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "تسجيل الدخول بواسطة",
   "signin.name.placeholder": "اسمك",
   "validation.custom.maxattachments": "يُسمح بحد أقصى {number} من المرفقات.",
-  "validation.custom.maximagesize": "يجب أن يكون حجم الصورة أصغر من {kilobytes}KB."
+  "validation.custom.maximagesize": "يجب أن يكون حجم الصورة أصغر من {megabytes}MB."
 }

@@ -37,7 +37,7 @@
   "enum.poststatus.declined": "Odrzucone",
   "enum.poststatus.planned": "Zaplanowane",
   "enum.poststatus.duplicate": "Duplikat",
-  "enum.poststatus.deleted": "Usunięty",
+  "enum.poststatus.deleted": "Usunięte",
   "email.change_emailaddress.subject": "Potwierdź swój nowy adres email",
   "email.change_emailaddress.request": "Poprosiłeś o zmianę adresu e-mail z {oldEmail} na {newEmail}.",
   "email.subscription.view": "zobacz to w swojej przeglądarce",

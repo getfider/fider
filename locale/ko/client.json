@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "로그인하세요",
   "signin.name.placeholder": "당신의 이름",
   "validation.custom.maxattachments": "최대 {number}개의 첨부 파일이 허용됩니다.",
-  "validation.custom.maximagesize": "이미지 크기는 {kilobytes}KB보다 작아야 합니다."
+  "validation.custom.maximagesize": "이미지 크기는 {megabytes}MB보다 작아야 합니다."
 }

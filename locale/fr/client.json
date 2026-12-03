@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "Se connecter avec",
   "signin.name.placeholder": "Votre nom",
   "validation.custom.maxattachments": "Un maximum de {number} pièces jointes est autorisé.",
-  "validation.custom.maximagesize": "La taille de l'image doit être inférieure à {kilobytes}KB."
+  "validation.custom.maximagesize": "La taille de l'image doit être inférieure à {megabytes}MB."
 }

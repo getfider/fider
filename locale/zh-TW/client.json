@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "以下列方式繼續",
   "signin.name.placeholder": "您的姓名",
   "validation.custom.maxattachments": "最多允許 {number} 個附件。",
-  "validation.custom.maximagesize": "圖片大小必須小於 {kilobytes}KB。"
+  "validation.custom.maximagesize": "圖片大小必須小於 {megabytes}MB。"
 }

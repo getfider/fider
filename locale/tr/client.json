@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "İle giriş yapın",
   "signin.name.placeholder": "Adınız",
   "validation.custom.maxattachments": "En fazla {number} ek dosyaya izin verilir.",
-  "validation.custom.maximagesize": "Resim boyutu {kilobytes}KB'den küçük olmalıdır."
+  "validation.custom.maximagesize": "Resim boyutu {megabytes}MB'den küçük olmalıdır."
 }

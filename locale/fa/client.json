@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "ورود با",
   "signin.name.placeholder": "نام شما",
   "validation.custom.maxattachments": "حداکثر تعداد {number} پیوست مجاز است.",
-  "validation.custom.maximagesize": "حجم تصویر باید کمتر از {kilobytes}KB باشد."
+  "validation.custom.maximagesize": "حجم تصویر باید کمتر از {megabytes}MB باشد."
 }

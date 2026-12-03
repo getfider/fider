@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "Войти с помощью",
   "signin.name.placeholder": "Ваше имя",
   "validation.custom.maxattachments": "Разрешено максимум {number} вложений.",
-  "validation.custom.maximagesize": "Размер изображения должен быть меньше {kilobytes}КБ."
+  "validation.custom.maximagesize": "Размер изображения должен быть меньше {megabytes}МБ."
 }

@@ -49,7 +49,13 @@ export class ImageUploader extends React.Component<ImageUploaderProps, ImageUplo
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0]
       if (file.size > hardFileSizeLimit) {
-        alert(i18n._({ id: "validation.custom.maximagesize", values: { kilobytes: 5 * 1024 }, message: "The image size must be smaller than {kilobytes}KB." }))
+        alert(
+          i18n._({
+            id: "validation.custom.maximagesize",
+            values: { megabytes: hardFileSizeLimit / 1024 / 1024 },
+            message: "The image size must be smaller than {megabytes}MB.",
+          })
+        )
         return
       }
 

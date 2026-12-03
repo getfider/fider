@@ -391,8 +391,8 @@ const Tiptap: React.FunctionComponent<CommentEditorProps> = (props) => {
     if (file.size > maxSizeKB * 1024) {
       return i18n._({
         id: "validation.custom.maximagesize",
-        values: { kilobytes: maxSizeKB },
-        message: "The image size must be smaller than {kilobytes}KB.",
+        values: { megabytes: maxSizeKB / 1024 },
+        message: "The image size must be smaller than {megabytes}MB.",
       })
     }
 

@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "Přihlásit se pomocí",
   "signin.name.placeholder": "Vaše jméno",
   "validation.custom.maxattachments": "Maximální povolený počet příloh je {number}.",
-  "validation.custom.maximagesize": "Velikost obrázku musí být menší než {kilobytes}KB."
+  "validation.custom.maximagesize": "Velikost obrázku musí být menší než {megabytes}MB."
 }

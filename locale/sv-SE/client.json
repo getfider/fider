@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "Logga in med",
   "signin.name.placeholder": "Ditt namn",
   "validation.custom.maxattachments": "Maximalt {number} bilagor är tillåtna.",
-  "validation.custom.maximagesize": "Bildstorleken måste vara mindre än {kilobytes}KB."
+  "validation.custom.maximagesize": "Bildstorleken måste vara mindre än {megabytes}MB."
 }

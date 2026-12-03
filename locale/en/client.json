@@ -275,5 +275,5 @@
   "signin.message.socialbutton.intro": "Continue with",
   "signin.name.placeholder": "Your name",
   "validation.custom.maxattachments": "A maximum of {number} attachments are allowed.",
-  "validation.custom.maximagesize": "The image size must be smaller than {kilobytes}KB."
+  "validation.custom.maximagesize": "The image size must be smaller than {megabytes}MB."
 }
