@@ -79,5 +79,6 @@
   "email.delete_account_completed.subject": "Fider siteniz {tenantName} silindi.",
   "email.delete_account_completed.text": "Fider siteniz <strong>{tenantName}</strong> ({subdomain}) ve tüm verileri kalıcı olarak silindi. Bu işlem geri alınamaz.",
   "validation.custom.maximagepixels": "Görüntü boyutları çok büyük. Lütfen daha düşük çözünürlükte bir görüntü yükleyin.",
-  "validation.custom.imageprocessingbusy": "Sunucu diğer görselleri işlemekle meşgul. Lütfen biraz sonra tekrar deneyin."
+  "validation.custom.imageprocessingbusy": "Sunucu diğer görselleri işlemekle meşgul. Lütfen biraz sonra tekrar deneyin.",
+  "validation.custom.invalidreplyparent": "Bu yoruma yanıt veremezsiniz."
 }

@@ -81,5 +81,6 @@
   "validation.custom.maximagepixels": "Rozměry obrázku jsou příliš velké. Nahrajte prosím obrázek s nižším rozlišením.",
   "validation.custom.imageprocessingbusy": "Server právě zpracovává jiné obrázky. Zkuste to prosím za chvíli znovu.",
   "feed.global.title": "{count, plural, one {({count} hlas) {title}} few {({count} hlasy) {title}} other {({count} hlasů) {title}}}",
-  "feed.post.title": "# {title}\n{votes, plural, one {# hlas} few {# hlasy} other {# hlasů}}, {comments, plural, one {# komentář} few {# komentáře} other {# komentářů}}\n\n---\n"
+  "feed.post.title": "# {title}\n{votes, plural, one {# hlas} few {# hlasy} other {# hlasů}}, {comments, plural, one {# komentář} few {# komentáře} other {# komentářů}}\n\n---\n",
+  "validation.custom.invalidreplyparent": "Na tento komentář nemůžete odpovědět."
 }

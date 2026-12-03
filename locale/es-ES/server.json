@@ -79,5 +79,6 @@
   "email.delete_account_completed.subject": "Tu sitio Fider {tenantName} ha sido eliminado",
   "email.delete_account_completed.text": "Tu sitio Fider <strong>{tenantName}</strong> ({subdomain}) y todos sus datos han sido eliminados permanentemente. Esta acción es irreversible.",
   "validation.custom.maximagepixels": "Las dimensiones de la imagen son demasiado grandes. Por favor, suba una imagen con menor resolución.",
-  "validation.custom.imageprocessingbusy": "El servidor está ocupado procesando otras imágenes. Inténtelo de nuevo en un momento."
+  "validation.custom.imageprocessingbusy": "El servidor está ocupado procesando otras imágenes. Inténtelo de nuevo en un momento.",
+  "validation.custom.invalidreplyparent": "No puedes responder a este comentario."
 }
