@@ -163,9 +163,9 @@ const RoadmapBoard = (props: RoadmapPageProps) => {
     onPostClosed: () => reloadPosts(),
   })
 
-  const hasNoActivePosts = plannedPosts.length === 0 && startedPosts.length === 0
+  const hasNoPosts = plannedPosts.length === 0 && startedPosts.length === 0 && completedPosts.length === 0
 
-  if (hasNoActivePosts && selectedPostId === null) {
+  if (hasNoPosts && selectedPostId === null) {
     return <RoadmapBlankState />
   }
 
