@@ -24,17 +24,6 @@
   display: inline-flex;
 }
 
-@each $media in $medias {
-  @include media(#{$media}) {
-    .#{$media}\:hidden {
-      display: none;
-    }
-    .#{$media}\:block {
-      display: block;
-    }
-  }
-}
-
 .container {
   position: relative;
   display: block;
@@ -275,5 +264,17 @@
   transition: all 0.15s ease;
   &:hover {
     background-color: var(--colors-gray-50);
+  }
+}
+
+// Responsive variants last so they override .flex/.grid etc. at their breakpoint
+@each $media in $medias {
+  @include media(#{$media}) {
+    .#{$media}\:hidden {
+      display: none;
+    }
+    .#{$media}\:block {
+      display: block;
+    }
   }
 }

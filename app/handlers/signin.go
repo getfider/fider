@@ -456,9 +456,15 @@ func CompleteSignInProfile() web.HandlerFunc {
 	}
 }
 
-// SignOut remove auth cookies
+// SignOut removes the auth cookie and revokes every token issued to the user,
+// so a copied cookie cannot be replayed after logout
 func SignOut() web.HandlerFunc {
 	return func(c *web.Context) error {
+		if c.IsAuthenticated() {
+			if err := bus.Dispatch(c, &cmd.RotateUserSecurityStamp{UserID: c.User().ID}); err != nil {
+				return c.Failure(err)
+			}
+		}
 		c.RemoveCookie(web.CookieAuthName)
 		return c.Redirect("/")
 	}

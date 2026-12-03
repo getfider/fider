@@ -66,6 +66,7 @@
   "error.pagenotfound.title": "Pagina non trovata",
   "error.unauthorized.text": "Non sei autorizzato a visualizzare questa pagina.",
   "error.unauthorized.title": "Non autorizzato",
+  "freeplan.limit.notice": "Ottimo lavoro, hai raggiunto 250 post! Ciò significa anche che hai raggiunto il limite del nostro piano gratuito. <0>Vai alla sezione fatturazione e passa al piano Pro</0>. Grazie.",
   "header.nav.feedback": "Tutti i feedback",
   "header.nav.roadmap": "Tabella di marcia",
   "home.filter.label": "Filtro",

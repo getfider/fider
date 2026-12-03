@@ -66,6 +66,7 @@
   "error.pagenotfound.title": "페이지를 찾을 수 없습니다",
   "error.unauthorized.text": "이 페이지를 볼 권한이 없습니다.",
   "error.unauthorized.title": "승인되지 않음",
+  "freeplan.limit.notice": "잘하셨어요! 게시글 250개를 달성하셨네요! 하지만 이는 무료 플랜 사용 한도에 도달했다는 의미이기도 합니다. <0>결제 페이지로 이동하여 프로 플랜으로 변경해 주세요.</0> 감사합니다.",
   "header.nav.feedback": "모든 피드백",
   "header.nav.roadmap": "로드맵",
   "home.filter.label": "필터",

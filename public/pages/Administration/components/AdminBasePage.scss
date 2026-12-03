@@ -2,7 +2,8 @@
 
 .c-admin-basepage {
   display: grid;
-  grid-template-columns: 1fr;
+  // minmax(0, ...) lets the column shrink below its content's min width on mobile
+  grid-template-columns: minmax(0, 1fr);
   gap: spacing(4);
 
   @include media("lg") {

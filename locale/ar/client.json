@@ -66,6 +66,7 @@
   "error.pagenotfound.title": "الصفحة غير موجودة",
   "error.unauthorized.text": "لا تملك الصلاحيات لتصفح هذه الصفحة.",
   "error.unauthorized.title": "غير مخول",
+  "freeplan.limit.notice": "أحسنت، لقد وصلت إلى 250 منشورًا! هذا يعني أيضًا أنك قد وصلت إلى الحد الأقصى لخطة الاشتراك المجانية. <0>يرجى التوجه إلى صفحة الفواتير والترقية إلى الخطة الاحترافية</0>. شكرًا لك",
   "header.nav.feedback": "جميع التعليقات",
   "header.nav.roadmap": "خارطة الطريق",
   "home.filter.label": "فلتر",

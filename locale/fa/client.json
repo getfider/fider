@@ -66,6 +66,7 @@
   "error.pagenotfound.title": "صفحه پیدا نشد",
   "error.unauthorized.text": "شما اجازهٔ مشاهدهٔ این صفحه را ندارید.",
   "error.unauthorized.title": "مجوز ندارید",
+  "freeplan.limit.notice": "آفرین، ۲۵۰ پست داری! این یعنی به سقف مجاز طرح رایگان ما رسیده‌ای. <0>لطفاً به قسمت صورتحساب بروید و طرح حرفه‌ای را انتخاب کنید.</0> متشکرم.",
   "header.nav.feedback": "همه بازخوردها",
   "header.nav.roadmap": "نقشه راه",
   "home.filter.label": "فیلتر",

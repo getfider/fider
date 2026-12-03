@@ -74,7 +74,7 @@ export const Pagination = ({ currentPage, totalPages, onPageChange }: Pagination
   const visiblePages = getVisiblePages()
 
   return (
-    <HStack justify="between">
+    <HStack justify="between" spacing={0} className="flex-wrap gap-2">
       <Button className="no-focus" size="small" variant="secondary" onClick={handlePrevClick} disabled={currentPage === 1}>
         <Trans id="pagination.prev">Previous</Trans>
       </Button>

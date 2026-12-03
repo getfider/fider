@@ -66,6 +66,7 @@
   "error.pagenotfound.title": "Sidan kunde inte hittas",
   "error.unauthorized.text": "Du har inte behörighet att se den här sidan.",
   "error.unauthorized.title": "Ej behörig",
+  "freeplan.limit.notice": "Bra jobbat, du har 250 inlägg! Det betyder också att du har nått gränsen för vår gratisplan. <0>Gå till fakturering och byt till Pro-planen</0>. Tack.",
   "header.nav.feedback": "All feedback",
   "header.nav.roadmap": "Färdplan",
   "home.filter.label": "Filtrera",

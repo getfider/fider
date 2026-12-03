@@ -66,6 +66,7 @@
   "error.pagenotfound.title": "Stránka nenájdená",
   "error.unauthorized.text": "Nemáte oprávnenie na zobrazenie tejto stránky.",
   "error.unauthorized.title": "Neautorizovaný",
+  "freeplan.limit.notice": "Výborná práca, máte 250 príspevkov! Znamená to tiež, že ste dosiahli limit nášho bezplatného plánu. <0>Prejdite do fakturácie a prepnite na plán Pro</0>. Ďakujeme.",
   "header.nav.feedback": "Všetka spätná väzba",
   "header.nav.roadmap": "Plán",
   "home.filter.label": "Filtrovať",

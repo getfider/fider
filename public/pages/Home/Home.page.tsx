@@ -5,7 +5,7 @@ import IconArrowLeft from "@fider/assets/images/heroicons-arrowleft.svg"
 
 import React, { useEffect, useState, useRef } from "react"
 import { Post, Tag, PostStatus } from "@fider/models"
-import { Markdown, Hint, PoweredByFider, Icon, Button } from "@fider/components"
+import { Markdown, Hint, PoweredByFider, Icon, Button, FreePlanLimitNotice } from "@fider/components"
 import { PostsContainer } from "./components/PostsContainer"
 import { useFider, usePostOverlay } from "@fider/hooks"
 import { HStack, VStack } from "@fider/components/layout"
@@ -137,6 +137,7 @@ What can we do better? This is the place for you to vote, discuss and share idea
         onClose={() => setIsShareFeedbackOpen(false)}
       />
       <div>
+        <FreePlanLimitNotice countPerStatus={props.countPerStatus} />
         <div
           id="p-home"
           className="page container"
