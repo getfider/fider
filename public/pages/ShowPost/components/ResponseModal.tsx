@@ -77,7 +77,7 @@ export class ResponseModal extends React.Component<ResponseModalProps, ResponseM
           <Form error={this.state.error} className="c-response-form">
             <Select
               field="status"
-              label={i18n._({ id: "label.status", message: "Status" })}
+              label={i18n._({ id: "home.postfilter.label.status", message: "Status" })}
               defaultValue={this.state.status}
               options={options}
               onChange={this.setStatus}
