@@ -229,11 +229,6 @@ const MenuBar = ({
         <button
           disabled={disabled}
           type="button"
-          title={
-            isMarkdownMode
-              ? i18n._({ id: "editor.toolbar.richtextmode", message: "Rich Text Mode" })
-              : i18n._({ id: "editor.toolbar.markdownmode", message: "Markdown Mode" })
-          }
           onClick={toggleMarkdownMode}
           className={`no-focus c-markdown-toggle ${isMarkdownMode ? "is-active" : ""} ${disabled ? "is-disabled" : ""} ml-auto text-xs`}
         >
