@@ -284,7 +284,17 @@ func TestVerifyChangeEmailKeyHandler_Success(t *testing.T) {
 		return nil
 	})
 
-	code, _ := server.
+	bus.AddHandler(func(ctx context.Context, c *cmd.RotateUserSecurityStamp) error {
+		Expect(c.UserID).Equals(mock.JonSnow.ID)
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
+		q.Result = mock.JonSnow
+		return nil
+	})
+
+	code, response := server.
 		OnTenant(mock.DemoTenant).
 		AsUser(mock.JonSnow).
 		WithURL("/change-email/verify?k=" + key).
@@ -294,6 +304,8 @@ func TestVerifyChangeEmailKeyHandler_Success(t *testing.T) {
 	ExpectHandler(&query.GetVerificationByKey{}).CalledOnce()
 	ExpectHandler(&cmd.ChangeUserEmail{}).CalledOnce()
 	ExpectHandler(&cmd.SetKeyAsVerified{}).CalledOnce()
+	ExpectHandler(&cmd.RotateUserSecurityStamp{}).CalledOnce()
+	ExpectFiderAuthCookie(response, mock.JonSnow)
 }
 
 func TestVerifyChangeEmailKeyHandler_DifferentUser(t *testing.T) {

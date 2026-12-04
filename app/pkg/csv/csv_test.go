@@ -2,6 +2,7 @@ package csv_test
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,6 +51,21 @@ func TestExportPostsToCSV_MorePosts(t *testing.T) {
 	actual, err := csv.FromPosts(posts)
 	Expect(err).IsNil()
 	Expect(actual).Equals(expected)
+}
+
+func TestExportPostsToCSV_NeutralisesFormulas(t *testing.T) {
+	RegisterT(t)
+
+	post := *openPost
+	post.Title = "=2+5+cmd|' /C calc'!A0"
+	post.Description = "-1 for this"
+	post.User = &entity.User{Name: "@admin"}
+
+	actual, err := csv.FromPosts([]*entity.Post{&post})
+	Expect(err).IsNil()
+	row := strings.Split(string(actual), "\n")[1]
+	Expect(strings.HasPrefix(row, "15,'=2+5+cmd|' /C calc'!A0,'-1 for this,")).IsTrue()
+	Expect(strings.Contains(row, ",'@admin,")).IsTrue()
 }
 
 var declinedPost = &entity.Post{

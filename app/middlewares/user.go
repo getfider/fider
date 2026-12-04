@@ -68,12 +68,12 @@ func User() web.MiddlewareFunc {
 					return err
 				}
 
-				// Security stamp check: if the JWT contains a stamp (new tokens only),
-				// validate it against the current DB stamp. A mismatch means the user's
-				// security-relevant data has changed (e.g. role changed, account blocked,
-				// or OAuth allowed-roles updated) and they must re-authenticate so that
-				// access controls are re-evaluated.
-				if claims.SecurityStamp != "" && user != nil && claims.SecurityStamp != user.SecurityStamp {
+				// Security stamp check: the JWT stamp must match the current DB stamp.
+				// A mismatch means the user signed out or their security-relevant data
+				// changed (e.g. role changed, account blocked, email changed, or OAuth
+				// allowed-roles updated) and they must re-authenticate. Tokens without a
+				// stamp predate v0.34.0 and can't be revoked, so they are rejected too.
+				if user != nil && (claims.SecurityStamp == "" || claims.SecurityStamp != user.SecurityStamp) {
 					c.RemoveCookie(web.CookieAuthName)
 					if c.IsAjax() {
 						return c.JSON(401, web.Map{})

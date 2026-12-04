@@ -10,6 +10,14 @@ import (
 	"github.com/getfider/fider/app/models/entity"
 )
 
+// safe stops spreadsheet apps running user text as a formula (CSV injection)
+func safe(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
 //FromPosts return a byte array of CSV file containing all posts
 func FromPosts(posts []*entity.Post) ([]byte, error) {
 	buffer := &bytes.Buffer{}
@@ -56,19 +64,19 @@ func FromPosts(posts []*entity.Post) ([]byte, error) {
 
 		record := []string{
 			strconv.Itoa(post.Number),
-			post.Title,
-			post.Description,
+			safe(post.Title),
+			safe(post.Description),
 			post.CreatedAt.Format(time.RFC3339),
-			post.User.Name,
+			safe(post.User.Name),
 			strconv.Itoa(post.VotesCount),
 			strconv.Itoa(post.CommentsCount),
 			post.Status.Name(),
-			respondedBy,
+			safe(respondedBy),
 			respondedAt,
-			response,
+			safe(response),
 			originalNumber,
-			originalTitle,
-			strings.Join(post.Tags, ", "),
+			safe(originalTitle),
+			safe(strings.Join(post.Tags, ", ")),
 		}
 		if err := writer.Write(record); err != nil {
 			return nil, err
