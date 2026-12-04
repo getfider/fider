@@ -124,7 +124,7 @@ func executeSearchPosts(limit string, configure func(server *mock.Server) *mock.
 func TestSearchPostsHandler_ClampsLimit(t *testing.T) {
 	RegisterT(t)
 
-	sessionToken, _ := jwt.Encode(jwt.FiderClaims{UserID: mock.JonSnow.ID, UserName: mock.JonSnow.Name})
+	sessionToken, _ := jwt.Encode(jwt.FiderClaims{UserID: mock.JonSnow.ID, UserName: mock.JonSnow.Name, SecurityStamp: mock.JonSnow.SecurityStamp})
 
 	anonymous := func(server *mock.Server) *mock.Server { return server }
 	withSession := func(server *mock.Server) *mock.Server {

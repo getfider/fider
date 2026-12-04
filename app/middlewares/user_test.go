@@ -41,8 +41,9 @@ func TestUser_WithCookie(t *testing.T) {
 
 	server := mock.NewServer()
 	token, _ := jwt.Encode(jwt.FiderClaims{
-		UserID:   mock.JonSnow.ID,
-		UserName: mock.JonSnow.Name,
+		UserID:        mock.JonSnow.ID,
+		UserName:      mock.JonSnow.Name,
+		SecurityStamp: mock.JonSnow.SecurityStamp,
 	})
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
@@ -71,8 +72,9 @@ func TestUser_WithCookie_IsNotAuthenticatedByAPIKey(t *testing.T) {
 	RegisterT(t)
 
 	token, _ := jwt.Encode(jwt.FiderClaims{
-		UserID:   mock.JonSnow.ID,
-		UserName: mock.JonSnow.Name,
+		UserID:        mock.JonSnow.ID,
+		UserName:      mock.JonSnow.Name,
+		SecurityStamp: mock.JonSnow.SecurityStamp,
 	})
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
@@ -103,8 +105,9 @@ func TestUser_Blocked(t *testing.T) {
 	server := mock.NewServer()
 	mock.JonSnow.Status = enum.UserBlocked
 	token, _ := jwt.Encode(jwt.FiderClaims{
-		UserID:   mock.JonSnow.ID,
-		UserName: mock.JonSnow.Name,
+		UserID:        mock.JonSnow.ID,
+		UserName:      mock.JonSnow.Name,
+		SecurityStamp: mock.JonSnow.SecurityStamp,
 	})
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
@@ -133,8 +136,9 @@ func TestUser_LockedTenant_ShouldAllowSignIn(t *testing.T) {
 	server := mock.NewServer()
 	mock.DemoTenant.Status = enum.TenantLocked
 	token, _ := jwt.Encode(jwt.FiderClaims{
-		UserID:   mock.AryaStark.ID,
-		UserName: mock.AryaStark.Name,
+		UserID:        mock.AryaStark.ID,
+		UserName:      mock.AryaStark.Name,
+		SecurityStamp: mock.AryaStark.SecurityStamp,
 	})
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
@@ -193,8 +197,9 @@ func TestUser_WithCookie_DifferentTenant(t *testing.T) {
 
 	server := mock.NewServer()
 	token, _ := jwt.Encode(jwt.FiderClaims{
-		UserID:   mock.JonSnow.ID,
-		UserName: mock.JonSnow.Name,
+		UserID:        mock.JonSnow.ID,
+		UserName:      mock.JonSnow.Name,
+		SecurityStamp: mock.JonSnow.SecurityStamp,
 	})
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
@@ -220,8 +225,9 @@ func TestUser_WithSignUpCookie(t *testing.T) {
 
 	server := mock.NewServer()
 	token, _ := jwt.Encode(jwt.FiderClaims{
-		UserID:   mock.JonSnow.ID,
-		UserName: mock.JonSnow.Name,
+		UserID:        mock.JonSnow.ID,
+		UserName:      mock.JonSnow.Name,
+		SecurityStamp: mock.JonSnow.SecurityStamp,
 	})
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
@@ -272,8 +278,9 @@ func TestUser_SignUpCookie_CrossTenant_Denied(t *testing.T) {
 
 	server := mock.NewServer()
 	token, _ := jwt.Encode(jwt.FiderClaims{
-		UserID:   mock.JonSnow.ID, // belongs to the demo tenant
-		UserName: mock.JonSnow.Name,
+		UserID:        mock.JonSnow.ID, // belongs to the demo tenant
+		UserName:      mock.JonSnow.Name,
+		SecurityStamp: mock.JonSnow.SecurityStamp,
 	})
 
 	// Tenant-aware handler: only resolves the user when the requested tenant matches.
@@ -316,8 +323,9 @@ func TestUser_SignUpCookie_SameTenant_Promotes(t *testing.T) {
 
 	server := mock.NewServer()
 	token, _ := jwt.Encode(jwt.FiderClaims{
-		UserID:   mock.JonSnow.ID,
-		UserName: mock.JonSnow.Name,
+		UserID:        mock.JonSnow.ID,
+		UserName:      mock.JonSnow.Name,
+		SecurityStamp: mock.JonSnow.SecurityStamp,
 	})
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
@@ -773,8 +781,8 @@ func TestUser_SecurityStamp_Mismatch_AJAX(t *testing.T) {
 	Expect(status).Equals(http.StatusUnauthorized)
 }
 
-// TestUser_SecurityStamp_EmptyInToken verifies backward compatibility:
-// old tokens without a stamp embedded must still be accepted.
+// TestUser_SecurityStamp_EmptyInToken verifies that tokens issued before the
+// security stamp existed are rejected, since sign-out can't revoke them.
 func TestUser_SecurityStamp_EmptyInToken(t *testing.T) {
 	RegisterT(t)
 
@@ -793,7 +801,6 @@ func TestUser_SecurityStamp_EmptyInToken(t *testing.T) {
 	token, _ := jwt.Encode(jwt.FiderClaims{
 		UserID:   userWithStamp.ID,
 		UserName: userWithStamp.Name,
-		// SecurityStamp deliberately omitted (simulates pre-stamp tokens)
 	})
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
@@ -806,15 +813,13 @@ func TestUser_SecurityStamp_EmptyInToken(t *testing.T) {
 
 	server := mock.NewServer()
 	server.Use(middlewares.User())
-	status, response := server.
+	status, _ := server.
 		OnTenant(mock.DemoTenant).
+		AddHeader("Accept", "application/json").
 		AddCookie(web.CookieAuthName, token).
 		Execute(func(c *web.Context) error {
 			return c.String(http.StatusOK, c.User().Name)
 		})
 
-	// Old tokens without a stamp must still work (backward compatible)
-	Expect(status).Equals(http.StatusOK)
-	Expect(response.Body.String()).Equals("Jon Snow")
+	Expect(status).Equals(http.StatusUnauthorized)
 }
-
