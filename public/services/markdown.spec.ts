@@ -263,3 +263,34 @@ describe("text that starts with < keeps its block structure", () => {
     expect(markdown.toText("Contact <user@example.com> about X")).toEqual("Contact <user@example.com> about X")
   })
 })
+
+describe("previews keep bold and italic", () => {
+  test("plainText keeps bold like it keeps italic", () => {
+    expect(markdown.plainText("**What are you trying to do?**\\\nShow *flags* on the start list")).toEqual(
+      "<strong>What are you trying to do?</strong> Show <em>flags</em> on the start list"
+    )
+  })
+
+  test("toText has no tags", () => {
+    expect(markdown.toText("**Bold** and *italic* & more")).toEqual("Bold and italic & more")
+  })
+})
+
+describe("truncateHTML", () => {
+  test("leaves short text alone", () => {
+    expect(markdown.truncateHTML("<strong>short</strong>", 10)).toEqual("<strong>short</strong>")
+    expect(markdown.truncateHTML("<strong>short</strong>", 5)).toEqual("<strong>short</strong>")
+  })
+
+  test("counts only visible text and closes open tags", () => {
+    expect(markdown.truncateHTML("<strong>Hello world</strong> again", 5)).toEqual("<strong>Hello...</strong>")
+  })
+
+  test("never cuts inside a tag", () => {
+    expect(markdown.truncateHTML("abc<strong>def</strong>", 3)).toEqual("abc...")
+  })
+
+  test("counts an entity as one character", () => {
+    expect(markdown.truncateHTML("a &amp; b and more", 3)).toEqual("a &amp;...")
+  })
+})
