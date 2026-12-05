@@ -73,7 +73,8 @@ const fullRenderer: RendererObject = {
 const markedFull = new Marked({ gfm: true, breaks: true })
 markedFull.use({ renderer: fullRenderer })
 
-// Plain-text renderer: strip all formatting down to readable text.
+// Plain-text renderer: flatten to a single run of text for previews. Bold and italic stay
+// (marked's default <em> renderer is kept), every other element is reduced to its text.
 const plainTextRenderer: RendererObject = {
   link({ tokens }) {
     return this.parser.parseInline(tokens)
@@ -83,9 +84,6 @@ const plainTextRenderer: RendererObject = {
   },
   br() {
     return " "
-  },
-  strong({ tokens }) {
-    return this.parser.parseInline(tokens)
   },
   del({ tokens }) {
     return this.parser.parseInline(tokens)
@@ -146,12 +144,34 @@ export const full = (input: string): string => {
   return sanitize(render(markedFull, input))
 }
 
-// HTML with the formatting stripped, safe to insert as HTML (<Markdown style="plainText" />)
+// HTML flattened to one line of text that keeps bold and italic, safe to insert as HTML
+// (<Markdown style="plainText" />)
 export const plainText = (input: string): string => {
   return sanitize(render(markedPlainText, input))
 }
 
 // Plain text with entities decoded (e.g. auto-generated titles). Never insert the result as HTML
 export const toText = (input: string): string => {
-  return decodeHtmlEntities(plainText(input)).trim()
+  return decodeHtmlEntities(stripTags(plainText(input))).trim()
+}
+
+// Cuts rendered HTML after maxLength characters of visible text and adds "...". Tags don't count
+// and are never cut in half, an entity counts as one character, and tags left open are closed.
+export const truncateHTML = (html: string, maxLength: number): string => {
+  let visible = 0
+  let i = 0
+  while (i < html.length) {
+    if (visible === maxLength) {
+      return stripTags(html.substring(i)) === "" ? html : sanitize(`${html.substring(0, i)}...`)
+    }
+    if (html[i] === "<") {
+      const end = html.indexOf(">", i)
+      i = end === -1 ? html.length : end + 1
+      continue
+    }
+    const entity = html[i] === "&" ? /^&[#\w]+;/.exec(html.substring(i)) : null
+    i += entity ? entity[0].length : 1
+    visible++
+  }
+  return html
 }
