@@ -396,6 +396,28 @@ func TestCallbackHandler_InvalidCode(t *testing.T) {
 	Expect(response.Header().Get("Location")).Equals("http://avengers.test.fider.io")
 }
 
+func TestCallbackHandler_ProviderError(t *testing.T) {
+	RegisterT(t)
+	mockTenantByDomain()
+
+	state, _ := jwt.Encode(jwt.OAuthStateClaims{
+		Redirect:      "http://avengers.test.fider.io/some-page",
+		SessionIDHash: "",
+	})
+
+	server := mock.NewServer()
+	code, response := server.
+		WithURL("http://login.test.fider.io/oauth/callback?state="+state+"&error=access_denied&error_description=User%20denied%20access").
+		AddParam("provider", app.FacebookProvider).
+		Execute(handlers.OAuthCallback())
+
+	Expect(code).Equals(http.StatusTemporaryRedirect)
+	location, _ := url.Parse(response.Header().Get("Location"))
+	Expect(location.Path).Equals("/some-page")
+	Expect(location.Query().Get("oauth_error")).Equals("access_denied")
+	Expect(location.Query().Get("oauth_error_description")).Equals("User denied access")
+}
+
 // State is signed with a process-wide secret, so a valid signature alone doesn't make the
 // origin it carries legitimate — it has to resolve to a tenant Fider actually serves.
 func TestCallbackHandler_UnknownOrigin(t *testing.T) {

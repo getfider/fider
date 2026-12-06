@@ -397,6 +397,14 @@ func OAuthCallback() web.HandlerFunc {
 
 		code := c.QueryParam("code")
 		if code == "" {
+			if oauthError := c.QueryParam("error"); oauthError != "" {
+				query := redirectURL.Query()
+				query.Set("oauth_error", oauthError)
+				if errorDescription := c.QueryParam("error_description"); errorDescription != "" {
+					query.Set("oauth_error_description", errorDescription)
+				}
+				redirectURL.RawQuery = query.Encode()
+			}
 			return c.Redirect(redirectURL.String())
 		}
 
