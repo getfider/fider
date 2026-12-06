@@ -50,6 +50,10 @@ func RunServer() int {
 		log.Warn(ctx, "GOOGLE_ANALYTICS is set to a Universal Analytics ID, which Google no longer supports. Replace it with a Google Analytics 4 Measurement ID (G-XXXXXXXXXX).")
 	}
 
+	if env.IsMultiHostMode() && (env.Config.OAuth.Custom.ClientID != "" || env.Config.OAuth.Custom.Secret != "") {
+		log.Warn(ctx, "OAUTH_CUSTOM_CLIENTID and OAUTH_CUSTOM_SECRET are ignored when HOST_MODE is multi.")
+	}
+
 	copyEtcFiles(ctx)
 	startJobs(ctx)
 

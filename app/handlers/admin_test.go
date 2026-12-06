@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/getfider/fider/app/models/cmd"
@@ -244,6 +245,36 @@ func TestUpdatePrivacySettingsHandler_SignUpDisabled_MissingField(t *testing.T) 
 	// Requests without the field (e.g. from an outdated frontend) keep the current value
 	Expect(code).Equals(http.StatusOK)
 	Expect(updateCmd.IsSignUpDisabled).IsTrue()
+}
+
+func TestGetOAuthConfigHandler_NeverReturnsSecretFromEnv(t *testing.T) {
+	RegisterT(t)
+
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+	env.Config.HostMode = "single"
+	env.Config.OAuth.Custom.ClientID = "custom-client-id"
+	env.Config.OAuth.Custom.Secret = "env-secret-should-never-leak"
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetCustomOAuthConfigByProvider) error {
+		q.Result = &entity.OAuthConfig{Provider: q.Provider, ClientID: "custom-client-id", ClientSecret: "db-secret-value"}
+		return nil
+	})
+
+	server := mock.NewServer()
+	code, response := server.
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		AddParam("provider", "_custom").
+		Execute(handlers.GetOAuthConfig())
+
+	Expect(code).Equals(http.StatusOK)
+	body := response.Body.String()
+	Expect(strings.Contains(body, `"clientSecret":"db-...lue"`)).IsTrue()
+	Expect(strings.Contains(body, "env-secret-should-never-leak")).IsFalse()
+	Expect(strings.Contains(body, "env...eak")).IsFalse()
 }
 
 func TestManageMembersHandler(t *testing.T) {
