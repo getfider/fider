@@ -109,6 +109,10 @@ type config struct {
 			ClientID string `env:"OAUTH_GITHUB_CLIENTID"`
 			Secret   string `env:"OAUTH_GITHUB_SECRET"`
 		}
+		Custom struct {
+			ClientID string `env:"OAUTH_CUSTOM_CLIENTID"`
+			Secret   string `env:"OAUTH_CUSTOM_SECRET"`
+		}
 	}
 	Email struct {
 		Type      string `env:"EMAIL"` // possible values: smtp, mailgun, awsses

@@ -16,6 +16,7 @@ import (
 	"github.com/getfider/fider/app/models/query"
 
 	"github.com/getfider/fider/app/pkg/bus"
+	"github.com/getfider/fider/app/pkg/env"
 	"github.com/getfider/fider/app/pkg/errors"
 	"github.com/getfider/fider/app/pkg/jwt"
 	"github.com/getfider/fider/app/pkg/web"
@@ -655,6 +656,73 @@ func TestParseOAuthRawProfile_InvalidInputs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// setCustomOAuthEnv overrides the host mode and custom provider env config for the duration of the test.
+func setCustomOAuthEnv(t *testing.T, hostMode, clientID, secret string) {
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+	env.Config.HostMode = hostMode
+	env.Config.OAuth.Custom.ClientID = clientID
+	env.Config.OAuth.Custom.Secret = secret
+}
+
+func TestGetConfig_CustomProviderSecretFromEnv(t *testing.T) {
+	testCases := []struct {
+		name           string
+		hostMode       string
+		envClientID    string
+		envSecret      string
+		expectedSecret string
+	}{
+		{"single host, matching client ID", "single", "custom-client-id", "env-secret", "env-secret"},
+		{"single host, different client ID", "single", "other-client-id", "env-secret", "db-secret"},
+		{"single host, only client ID", "single", "custom-client-id", "", "db-secret"},
+		{"single host, only secret", "single", "", "env-secret", "db-secret"},
+		{"multi host, matching client ID", "multi", "custom-client-id", "env-secret", "db-secret"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterT(t)
+			bus.Init(&oauth.Service{})
+			setCustomOAuthEnv(t, tc.hostMode, tc.envClientID, tc.envSecret)
+
+			stored := &entity.OAuthConfig{Provider: "_custom", ClientID: "custom-client-id", ClientSecret: "db-secret"}
+			bus.AddHandler(func(ctx context.Context, q *query.GetCustomOAuthConfigByProvider) error {
+				q.Result = stored
+				return nil
+			})
+
+			config, err := oauth.GetConfig(context.Background(), "_custom")
+			Expect(err).IsNil()
+			Expect(config.ClientID).Equals("custom-client-id")
+			Expect(config.ClientSecret).Equals(tc.expectedSecret)
+			Expect(stored.ClientSecret).Equals("db-secret")
+		})
+	}
+}
+
+func TestGetConfig_SystemProviderIgnoresCustomSecretFromEnv(t *testing.T) {
+	RegisterT(t)
+	bus.Init(&oauth.Service{})
+	oauth.SetSystemProviderStatus(t, app.GitHubProvider, enum.OAuthConfigEnabled)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetTenantProviderStatus) error {
+		return nil
+	})
+
+	config, err := oauth.GetConfig(context.Background(), app.GitHubProvider)
+	Expect(err).IsNil()
+	originalSecret := config.ClientSecret
+
+	setCustomOAuthEnv(t, "single", config.ClientID, "env-secret")
+
+	config, err = oauth.GetConfig(context.Background(), app.GitHubProvider)
+	Expect(err).IsNil()
+	Expect(config.ClientSecret).Equals(originalSecret)
 }
 
 func TestGetOAuthRawProfile_BlocksInternalTokenURL(t *testing.T) {
