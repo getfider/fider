@@ -87,6 +87,11 @@ func DeclinePostAndBlock() web.HandlerFunc {
 			return c.Failure(err)
 		}
 
+		// Decline only applies to pending posts; check before blocking so it isn't half done
+		if getPost.Result.IsApproved {
+			return c.NotFound()
+		}
+
 		err = bus.Dispatch(c, &cmd.BlockUser{UserID: getPost.Result.User.ID})
 		if err != nil {
 			return c.Failure(err)
@@ -181,7 +186,8 @@ func ApproveCommentAndVerify() web.HandlerFunc {
 // approvePost approves a pending post and notifies the subscribers that were held back while it was pending
 func approvePost(c *web.Context, postID int) error {
 	approve := &cmd.ApprovePost{PostID: postID}
-	if err := bus.Dispatch(c, approve); err != nil || !approve.Result {
+	// A re-approval after an edit doesn't repeat the "new post" notifications
+	if err := bus.Dispatch(c, approve); err != nil || !approve.IsFirstApproval {
 		return err
 	}
 
@@ -197,7 +203,8 @@ func approvePost(c *web.Context, postID int) error {
 // approveComment approves a pending comment and notifies the subscribers that were held back while it was pending
 func approveComment(c *web.Context, commentID int) error {
 	approve := &cmd.ApproveComment{CommentID: commentID}
-	if err := bus.Dispatch(c, approve); err != nil || approve.Result == 0 {
+	// A re-approval after an edit doesn't repeat the "new comment" notifications
+	if err := bus.Dispatch(c, approve); err != nil || !approve.IsFirstApproval {
 		return err
 	}
 

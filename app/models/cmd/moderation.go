@@ -5,6 +5,8 @@ type ApprovePost struct {
 
 	// Result is true if the post was pending and is now approved
 	Result bool
+	// IsFirstApproval is true if the post had never been approved before (not a re-approval after an edit)
+	IsFirstApproval bool
 }
 
 type DeclinePost struct {
@@ -16,6 +18,8 @@ type ApproveComment struct {
 
 	// Result is the comment's post ID if the comment was pending and is now approved, otherwise 0
 	Result int
+	// IsFirstApproval is true if the comment had never been approved before (not a re-approval after an edit)
+	IsFirstApproval bool
 }
 
 type DeclineComment struct {

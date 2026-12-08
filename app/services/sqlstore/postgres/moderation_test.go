@@ -79,7 +79,11 @@ func TestModerationStorage_EditsByModeratedUsersReturnToQueue(t *testing.T) {
 	newComment := &cmd.AddNewComment{Post: newPost.Result, Content: "Harmless comment"}
 	bus.MustDispatch(aryaStarkCtx, newComment)
 	Expect(newPost.Result.IsApproved).IsFalse()
-	bus.MustDispatch(jonSnowCtx, &cmd.ApprovePost{PostID: newPost.Result.ID}, &cmd.ApproveComment{CommentID: newComment.Result.ID})
+	approvePost := &cmd.ApprovePost{PostID: newPost.Result.ID}
+	approveComment := &cmd.ApproveComment{CommentID: newComment.Result.ID}
+	bus.MustDispatch(jonSnowCtx, approvePost, approveComment)
+	Expect(approvePost.IsFirstApproval).IsTrue()
+	Expect(approveComment.IsFirstApproval).IsTrue()
 
 	isApproved := func() (post bool, comment bool) {
 		Expect(trx.Scalar(&post, "SELECT is_approved FROM posts WHERE id = $1", newPost.Result.ID)).IsNil()
@@ -104,4 +108,13 @@ func TestModerationStorage_EditsByModeratedUsersReturnToQueue(t *testing.T) {
 	post, comment = isApproved()
 	Expect(post).IsFalse()
 	Expect(comment).IsFalse()
+
+	// Re-approving the edit must not count as a first approval (no repeated "new" notifications)
+	approvePost = &cmd.ApprovePost{PostID: newPost.Result.ID}
+	approveComment = &cmd.ApproveComment{CommentID: newComment.Result.ID}
+	bus.MustDispatch(jonSnowCtx, approvePost, approveComment)
+	Expect(approvePost.Result).IsTrue()
+	Expect(approveComment.Result).Equals(newPost.Result.ID)
+	Expect(approvePost.IsFirstApproval).IsFalse()
+	Expect(approveComment.IsFirstApproval).IsFalse()
 }

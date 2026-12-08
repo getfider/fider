@@ -18,8 +18,8 @@ func addNewComment(ctx context.Context, c *cmd.AddNewComment) error {
 		isApproved := !tenant.IsModerationEnabled || !user.RequiresModeration()
 		var id int
 		if err := trx.Get(&id, `
-			INSERT INTO comments (tenant_id, post_id, parent_id, content, user_id, created_at, is_approved) 
-			VALUES ($1, $2, $3, $4, $5, $6, $7) 
+			INSERT INTO comments (tenant_id, post_id, parent_id, content, user_id, created_at, is_approved, approved_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7 THEN NOW() END)
 			RETURNING id
 		`, tenant.ID, c.Post.ID, c.ParentID, c.Content, user.ID, time.Now(), isApproved); err != nil {
 			return errors.Wrap(err, "failed add new comment")
