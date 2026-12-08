@@ -273,8 +273,10 @@ func updatePost(ctx context.Context, c *cmd.UpdatePost) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
 		// Detect language using lingua-go
 		lang := detectPostLanguage(c.Title, c.Description)
-		_, err := trx.Execute(`UPDATE posts SET title = $1, slug = $2, description = $3, language = $4
-								 WHERE id = $5 AND tenant_id = $6`, c.Title, slug.Make(c.Title), c.Description, lang, c.Post.ID, tenant.ID)
+		// An edit by a user who requires moderation goes back to the moderation queue
+		keepApproval := !tenant.IsModerationEnabled || !user.RequiresModeration()
+		_, err := trx.Execute(`UPDATE posts SET title = $1, slug = $2, description = $3, language = $4, is_approved = is_approved AND $7
+								 WHERE id = $5 AND tenant_id = $6`, c.Title, slug.Make(c.Title), c.Description, lang, c.Post.ID, tenant.ID, keepApproval)
 
 		if err != nil {
 			return errors.Wrap(err, "failed update post")

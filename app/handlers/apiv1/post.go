@@ -194,7 +194,7 @@ func UpdatePost() web.HandlerFunc {
 		// Notify about mentions in the updated post
 		c.Enqueue(tasks.NotifyAboutUpdatedPost(updatePost.Result))
 
-		return c.Ok(web.Map{})
+		return c.Ok(web.Map{"isApproved": updatePost.Result.IsApproved})
 	}
 }
 
@@ -407,12 +407,6 @@ func UpdateComment() web.HandlerFunc {
 			return c.Failure(err)
 		}
 
-		comment := &entity.Comment{
-			ID:         action.ID,
-			Content:    action.Content,
-			IsApproved: action.Comment.IsApproved,
-		}
-
 		err := bus.Dispatch(c,
 			&cmd.UploadImages{
 				Images: action.Attachments,
@@ -432,9 +426,13 @@ func UpdateComment() web.HandlerFunc {
 			return c.Failure(err)
 		}
 
-		// Update the content
+		// Re-read the comment: an edit may have sent it back to moderation
+		getComment := &query.GetCommentByID{CommentID: action.ID}
+		if err := bus.Dispatch(c, getComment); err != nil {
+			return c.Failure(err)
+		}
 
-		c.Enqueue(tasks.NotifyAboutUpdatedComment(getPost.Result, comment))
+		c.Enqueue(tasks.NotifyAboutUpdatedComment(getPost.Result, getComment.Result))
 
 		return c.Ok(web.Map{})
 	}

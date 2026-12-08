@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -176,6 +177,12 @@ func Reload() {
 
 	Config.GoogleAnalytics = strings.TrimSpace(Config.GoogleAnalytics)
 
+	if IsProduction() {
+		if err := checkJWTSecret(Config.JWTSecret); err != nil {
+			panic(err)
+		}
+	}
+
 	if IsSingleHostMode() {
 		if Config.HostDomain != "" {
 			panic("HOST_DOMAIN environment variable has been replaced by BASE_URL. Set it to your site base url, e.g: https://feedback.mysite.com")
@@ -219,6 +226,28 @@ func Reload() {
 	case "fs":
 		mustBeSet("BLOB_STORAGE_FS_PATH")
 	}
+}
+
+// publicJWTSecrets are example values published in the docs or this repository.
+// Anyone can sign a session cookie with them.
+var publicJWTSecrets = []string{
+	"VERY_STRONG_SECRET_SHOULD_BE_USED_HERE",
+	"VERYSTRONGSECRETSHOULDBEUSED_HERE",
+	"hsjl]W;&ZcHxT&FK;s%bgIQF:#ch=~#Al4:5]N;7V<qPZ3e9lT4'%;go;LIkc%k",
+	"SOME_RANDOM_TOKEN_JUST_FOR_TESTING",
+}
+
+const minJWTSecretLength = 32
+
+func checkJWTSecret(secret string) error {
+	const hint = "Generate a new one with 'openssl rand -hex 32'. Changing it signs everyone out."
+	if slices.Contains(publicJWTSecrets, secret) {
+		return fmt.Errorf("JWT_SECRET is an example value from the documentation and must not be used. %s", hint)
+	}
+	if len(secret) < minJWTSecretLength {
+		return fmt.Errorf("JWT_SECRET must be at least %d characters long. %s", minJWTSecretLength, hint)
+	}
+	return nil
 }
 
 func mustBeSet(name string) {

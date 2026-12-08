@@ -398,6 +398,7 @@ func TestUpdatePostHandler_TenantStaff(t *testing.T) {
 	var updatePost *cmd.UpdatePost
 	bus.AddHandler(func(ctx context.Context, c *cmd.UpdatePost) error {
 		updatePost = c
+		c.Result = c.Post
 		return nil
 	})
 
@@ -433,6 +434,7 @@ func TestUpdatePostHandler_AppendsUnreferencedAttachments(t *testing.T) {
 	var updatePost *cmd.UpdatePost
 	bus.AddHandler(func(ctx context.Context, c *cmd.UpdatePost) error {
 		updatePost = c
+		c.Result = c.Post
 		return nil
 	})
 
@@ -531,7 +533,7 @@ func TestUpdatePostHandler_IsOwner_WithinGracePeriod(t *testing.T) {
 	bus.AddHandler(func(ctx context.Context, q *query.GetPostBySlug) error { return app.ErrNotFound })
 	bus.AddHandler(func(ctx context.Context, cmd *cmd.UploadImages) error { return nil })
 	bus.AddHandler(func(ctx context.Context, cmd *cmd.SetAttachments) error { return nil })
-	bus.AddHandler(func(ctx context.Context, cmd *cmd.UpdatePost) error { return nil })
+	bus.AddHandler(func(ctx context.Context, c *cmd.UpdatePost) error { c.Result = c.Post; return nil })
 
 	code, _ := mock.NewServer().
 		OnTenant(mock.DemoTenant).

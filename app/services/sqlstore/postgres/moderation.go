@@ -36,6 +36,11 @@ func declinePost(ctx context.Context, c *cmd.DeclinePost) error {
 			return err
 		}
 
+		// Only pending posts can be declined; removing a published post is an admin-only delete
+		if getPost.Result.IsApproved {
+			return app.ErrNotFound
+		}
+
 		setResponse := &cmd.SetPostResponse{
 			Post:   getPost.Result,
 			Text:   "Post declined during moderation",
@@ -114,6 +119,9 @@ func bulkDeclineItems(ctx context.Context, c *cmd.BulkDeclineItems) error {
 				getPost := &query.GetPostByID{PostID: postID}
 				if err := bus.Dispatch(ctx, getPost); err != nil {
 					return errors.Wrap(err, "failed to get post for bulk decline")
+				}
+				if getPost.Result.IsApproved {
+					continue
 				}
 
 				setResponse := &cmd.SetPostResponse{
