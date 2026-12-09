@@ -237,15 +237,10 @@ var publicJWTSecrets = []string{
 	"SOME_RANDOM_TOKEN_JUST_FOR_TESTING",
 }
 
-const minJWTSecretLength = 32
-
 func checkJWTSecret(secret string) error {
 	const hint = "Generate a new one with 'openssl rand -hex 32'. Changing it signs everyone out."
 	if slices.Contains(publicJWTSecrets, secret) {
 		return fmt.Errorf("JWT_SECRET is an example value from the documentation and must not be used. %s", hint)
-	}
-	if len(secret) < minJWTSecretLength {
-		return fmt.Errorf("JWT_SECRET must be at least %d characters long. %s", minJWTSecretLength, hint)
 	}
 	return nil
 }
