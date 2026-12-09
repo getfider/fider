@@ -255,6 +255,7 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
         ...post,
         title: newTitle,
         description: newDescription,
+        isApproved: result.data.isApproved,
       })
       notify.success(<Trans id="showpost.save.success">Post updated successfully</Trans>)
       props.onDataChanged?.() // Notify parent that data changed

@@ -248,8 +248,8 @@ func addNewPost(ctx context.Context, c *cmd.AddNewPost) error {
 		lang := detectPostLanguage(c.Title, c.Description)
 
 		err := trx.Get(&id,
-			`INSERT INTO posts (title, slug, number, description, tenant_id, user_id, created_at, status, is_approved, language)
-			 VALUES ($1, $2, (SELECT COALESCE(MAX(number), 0) + 1 FROM posts p WHERE p.tenant_id = $4), $3, $4, $5, $6, 0, $7, $8)
+			`INSERT INTO posts (title, slug, number, description, tenant_id, user_id, created_at, status, is_approved, language, approved_at)
+			 VALUES ($1, $2, (SELECT COALESCE(MAX(number), 0) + 1 FROM posts p WHERE p.tenant_id = $4), $3, $4, $5, $6, 0, $7, $8, CASE WHEN $7 THEN NOW() END)
 			 RETURNING id`, c.Title, slug.Make(c.Title), c.Description, tenant.ID, user.ID, time.Now(), isApproved, lang)
 		if err != nil {
 			return errors.Wrap(err, "failed add new post")
@@ -273,8 +273,10 @@ func updatePost(ctx context.Context, c *cmd.UpdatePost) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
 		// Detect language using lingua-go
 		lang := detectPostLanguage(c.Title, c.Description)
-		_, err := trx.Execute(`UPDATE posts SET title = $1, slug = $2, description = $3, language = $4
-								 WHERE id = $5 AND tenant_id = $6`, c.Title, slug.Make(c.Title), c.Description, lang, c.Post.ID, tenant.ID)
+		// An edit by a user who requires moderation goes back to the moderation queue
+		keepApproval := !tenant.IsModerationEnabled || !user.RequiresModeration()
+		_, err := trx.Execute(`UPDATE posts SET title = $1, slug = $2, description = $3, language = $4, is_approved = is_approved AND $7
+								 WHERE id = $5 AND tenant_id = $6`, c.Title, slug.Make(c.Title), c.Description, lang, c.Post.ID, tenant.ID, keepApproval)
 
 		if err != nil {
 			return errors.Wrap(err, "failed update post")

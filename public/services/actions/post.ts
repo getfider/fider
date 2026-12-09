@@ -134,8 +134,13 @@ export const createPost = async (title: string, description: string, attachments
   return http.post<CreatePostResponse>(`/api/v1/posts`, { title, description, attachments, tags }).then(http.event("post", "create"))
 }
 
-export const updatePost = async (postNumber: number, title: string, description: string, attachments: ImageUpload[]): Promise<Result> => {
-  return http.put(`/api/v1/posts/${postNumber}`, { title, description, attachments }).then(http.event("post", "update"))
+export const updatePost = async (
+  postNumber: number,
+  title: string,
+  description: string,
+  attachments: ImageUpload[]
+): Promise<Result<{ isApproved: boolean }>> => {
+  return http.put<{ isApproved: boolean }>(`/api/v1/posts/${postNumber}`, { title, description, attachments }).then(http.event("post", "update"))
 }
 
 export const approvePost = async (postID: number): Promise<Result> => {

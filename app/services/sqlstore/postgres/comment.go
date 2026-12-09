@@ -18,8 +18,8 @@ func addNewComment(ctx context.Context, c *cmd.AddNewComment) error {
 		isApproved := !tenant.IsModerationEnabled || !user.RequiresModeration()
 		var id int
 		if err := trx.Get(&id, `
-			INSERT INTO comments (tenant_id, post_id, parent_id, content, user_id, created_at, is_approved) 
-			VALUES ($1, $2, $3, $4, $5, $6, $7) 
+			INSERT INTO comments (tenant_id, post_id, parent_id, content, user_id, created_at, is_approved, approved_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7 THEN NOW() END)
 			RETURNING id
 		`, tenant.ID, c.Post.ID, c.ParentID, c.Content, user.ID, time.Now(), isApproved); err != nil {
 			return errors.Wrap(err, "failed add new comment")
@@ -74,9 +74,11 @@ func toggleCommentReaction(ctx context.Context, c *cmd.ToggleCommentReaction) er
 
 func updateComment(ctx context.Context, c *cmd.UpdateComment) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
+		// An edit by a user who requires moderation goes back to the moderation queue
+		keepApproval := !tenant.IsModerationEnabled || !user.RequiresModeration()
 		_, err := trx.Execute(`
-			UPDATE comments SET content = $1, edited_at = $2, edited_by_id = $3 
-			WHERE id = $4 AND tenant_id = $5`, c.Content, time.Now(), user.ID, c.CommentID, tenant.ID)
+			UPDATE comments SET content = $1, edited_at = $2, edited_by_id = $3, is_approved = is_approved AND $6
+			WHERE id = $4 AND tenant_id = $5`, c.Content, time.Now(), user.ID, c.CommentID, tenant.ID, keepApproval)
 		if err != nil {
 			return errors.Wrap(err, "failed update comment")
 		}

@@ -18,13 +18,22 @@ import (
 
 func approvePost(ctx context.Context, c *cmd.ApprovePost) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
-		rows, err := trx.Execute(`
-			UPDATE posts SET is_approved = true
-			WHERE id = $1 AND tenant_id = $2 AND is_approved = false`, c.PostID, tenant.ID)
+		var approvedAt dbx.NullTime
+		err := trx.Scalar(&approvedAt, "SELECT approved_at FROM posts WHERE id = $1 AND tenant_id = $2 AND is_approved = false FOR UPDATE", c.PostID, tenant.ID)
+		if errors.Cause(err) == app.ErrNotFound {
+			return nil // already approved (or missing)
+		}
 		if err != nil {
+			return errors.Wrap(err, "failed to get post to approve")
+		}
+
+		if _, err := trx.Execute(`
+			UPDATE posts SET is_approved = true, approved_at = COALESCE(approved_at, $3)
+			WHERE id = $1 AND tenant_id = $2`, c.PostID, tenant.ID, time.Now()); err != nil {
 			return errors.Wrap(err, "failed to approve post")
 		}
-		c.Result = rows > 0
+		c.Result = true
+		c.IsFirstApproval = !approvedAt.Valid
 		return nil
 	})
 }
@@ -34,6 +43,11 @@ func declinePost(ctx context.Context, c *cmd.DeclinePost) error {
 		getPost := &query.GetPostByID{PostID: c.PostID}
 		if err := bus.Dispatch(ctx, getPost); err != nil {
 			return err
+		}
+
+		// Only pending posts can be declined; removing a published post is an admin-only delete
+		if getPost.Result.IsApproved {
+			return app.ErrNotFound
 		}
 
 		setResponse := &cmd.SetPostResponse{
@@ -48,16 +62,25 @@ func declinePost(ctx context.Context, c *cmd.DeclinePost) error {
 
 func approveComment(ctx context.Context, c *cmd.ApproveComment) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
-		err := trx.Scalar(&c.Result, `
-			UPDATE comments SET is_approved = true
-			WHERE id = $1 AND tenant_id = $2 AND is_approved = false
-			RETURNING post_id`, c.CommentID, tenant.ID)
+		var pending struct {
+			PostID     int          `db:"post_id"`
+			ApprovedAt dbx.NullTime `db:"approved_at"`
+		}
+		err := trx.Get(&pending, "SELECT post_id, approved_at FROM comments WHERE id = $1 AND tenant_id = $2 AND is_approved = false FOR UPDATE", c.CommentID, tenant.ID)
 		if errors.Cause(err) == app.ErrNotFound {
 			return nil // already approved (or missing): nothing to notify
 		}
 		if err != nil {
+			return errors.Wrap(err, "failed to get comment to approve")
+		}
+
+		if _, err := trx.Execute(`
+			UPDATE comments SET is_approved = true, approved_at = COALESCE(approved_at, $3)
+			WHERE id = $1 AND tenant_id = $2`, c.CommentID, tenant.ID, time.Now()); err != nil {
 			return errors.Wrap(err, "failed to approve comment")
 		}
+		c.Result = pending.PostID
+		c.IsFirstApproval = !pending.ApprovedAt.Valid
 		return nil
 	})
 }
@@ -80,8 +103,8 @@ func bulkApproveItems(ctx context.Context, c *cmd.BulkApproveItems) error {
 				postIDsStr += fmt.Sprintf("%d", id)
 			}
 			_, err := trx.Execute(fmt.Sprintf(`
-				UPDATE posts SET is_approved = true
-				WHERE id IN (%s) AND tenant_id = $1`, postIDsStr), tenant.ID)
+				UPDATE posts SET is_approved = true, approved_at = COALESCE(approved_at, $2)
+				WHERE id IN (%s) AND tenant_id = $1`, postIDsStr), tenant.ID, time.Now())
 			if err != nil {
 				return errors.Wrap(err, "failed to bulk approve posts")
 			}
@@ -96,8 +119,8 @@ func bulkApproveItems(ctx context.Context, c *cmd.BulkApproveItems) error {
 				commentIDsStr += fmt.Sprintf("%d", id)
 			}
 			_, err := trx.Execute(fmt.Sprintf(`
-				UPDATE comments SET is_approved = true
-				WHERE id IN (%s) AND tenant_id = $1`, commentIDsStr), tenant.ID)
+				UPDATE comments SET is_approved = true, approved_at = COALESCE(approved_at, $2)
+				WHERE id IN (%s) AND tenant_id = $1`, commentIDsStr), tenant.ID, time.Now())
 			if err != nil {
 				return errors.Wrap(err, "failed to bulk approve comments")
 			}
@@ -114,6 +137,9 @@ func bulkDeclineItems(ctx context.Context, c *cmd.BulkDeclineItems) error {
 				getPost := &query.GetPostByID{PostID: postID}
 				if err := bus.Dispatch(ctx, getPost); err != nil {
 					return errors.Wrap(err, "failed to get post for bulk decline")
+				}
+				if getPost.Result.IsApproved {
+					continue
 				}
 
 				setResponse := &cmd.SetPostResponse{
