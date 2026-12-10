@@ -579,5 +579,14 @@ func getConfig(ctx context.Context, provider string) (*entity.OAuthConfig, error
 		return nil, err
 	}
 
+	// In single host mode the client secret of the matching custom provider can come from the environment.
+	// It's set on a copy, so it never reaches the stored config.
+	custom := env.Config.OAuth.Custom
+	if env.IsSingleHostMode() && custom.ClientID != "" && custom.Secret != "" && getCustomOAuth.Result.ClientID == custom.ClientID {
+		config := *getCustomOAuth.Result
+		config.ClientSecret = custom.Secret
+		return &config, nil
+	}
+
 	return getCustomOAuth.Result, nil
 }
