@@ -75,6 +75,7 @@ describe("CommentEditor markdown round-trip (@tiptap/markdown)", () => {
     ["fider image in text", "look ![](fider-image:attachments/abc-x.jpeg) here"],
     ["plain image", "![](http://demo.dev.fider.io:3000/images/100/28)"],
     ["plain image with alt and title", '![alt](http://demo.dev.fider.io:3000/images/100/28 "title")'],
+    ["image title with quote and backslash", '![alt](http://demo.dev.fider.io:3000/images/100/28 "a \\"b\\\\")'],
     ["bold", "**bold**"],
     ["italic", "*italic*"],
     ["strike", "~~struck~~"],
