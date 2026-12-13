@@ -122,7 +122,7 @@ export const CustomImage = Image.extend<CustomImageOptions>({
       // Fider inline-image syntax; use bkey if available, otherwise id.
       return fiderImageMarkdown(attrs.bkey || attrs.id)
     }
-    const title = attrs.title ? ` "${String(attrs.title).replace(/"/g, '\\"')}"` : ""
+    const title = attrs.title ? ` "${String(attrs.title).replace(/["\\]/g, "\\$&")}"` : ""
     return `![${attrs.alt || ""}](${attrs.src || ""}${title})`
   },
 
