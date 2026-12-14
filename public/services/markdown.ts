@@ -152,7 +152,9 @@ export const plainText = (input: string): string => {
 
 // Plain text with entities decoded (e.g. auto-generated titles). Never insert the result as HTML
 export const toText = (input: string): string => {
-  return decodeHtmlEntities(stripTags(plainText(input))).trim()
+  return decodeHtmlEntities(stripTags(plainText(input)))
+    .replace(/\s+/g, " ")
+    .trim()
 }
 
 // Cuts rendered HTML after maxLength characters of visible text and adds "...". Tags don't count

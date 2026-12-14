@@ -274,6 +274,11 @@ describe("previews keep bold and italic", () => {
   test("toText has no tags", () => {
     expect(markdown.toText("**Bold** and *italic* & more")).toEqual("Bold and italic & more")
   })
+
+  test("toText is one line", () => {
+    expect(markdown.toText("| a | b |\n|---|---|\n| x | y |")).toEqual("a b x y")
+    expect(markdown.toText("a\n\n---\n\nb")).toEqual("a b")
+  })
 })
 
 describe("truncateHTML", () => {
