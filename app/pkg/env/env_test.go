@@ -99,6 +99,28 @@ func TestCustomOAuthSecretApplies_SecretFromEnv(t *testing.T) {
 	Expect(env.CustomOAuthSecretApplies("custom-client-id")).IsFalse()
 }
 
+func TestCustomOAuthClientIDNearMiss_SecretFromEnv(t *testing.T) {
+	RegisterT(t)
+
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+
+	env.Config.HostMode = "single"
+	env.Config.OAuth.Custom.ClientID = "custom-client-id"
+	env.Config.OAuth.Custom.Secret = "env-secret"
+	env.Config.OAuth.Custom.TokenURL = "https://provider/oauth/token"
+	Expect(env.CustomOAuthClientIDNearMiss("custom-client-id\n")).IsTrue()
+	Expect(env.CustomOAuthClientIDNearMiss(" Custom-Client-ID ")).IsTrue()
+	Expect(env.CustomOAuthClientIDNearMiss("custom-client-id")).IsFalse()
+	Expect(env.CustomOAuthClientIDNearMiss("other-client-id")).IsFalse()
+	Expect(env.CustomOAuthClientIDNearMiss("")).IsFalse()
+
+	env.Config.HostMode = "multi"
+	Expect(env.CustomOAuthClientIDNearMiss("custom-client-id\n")).IsFalse()
+}
+
 func TestLogSqlDefaultsToFalse(t *testing.T) {
 	RegisterT(t)
 

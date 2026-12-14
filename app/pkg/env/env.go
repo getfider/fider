@@ -249,6 +249,13 @@ func CustomOAuthSecretApplies(clientID string) bool {
 	return HasCustomOAuthSecret() && clientID == Config.OAuth.Custom.ClientID
 }
 
+// CustomOAuthClientIDNearMiss returns true if given client ID only differs from OAUTH_CUSTOM_CLIENTID by surrounding whitespace or letter case,
+// which is likely a typo that keeps the client secret and token URL from the environment from being used
+func CustomOAuthClientIDNearMiss(clientID string) bool {
+	envClientID := Config.OAuth.Custom.ClientID
+	return HasCustomOAuthSecret() && clientID != envClientID && strings.EqualFold(strings.TrimSpace(clientID), strings.TrimSpace(envClientID))
+}
+
 var hasLegal *bool
 
 // LegalURL returns the external URL configured for a legal document (privacy.md or terms.md), or "" if none

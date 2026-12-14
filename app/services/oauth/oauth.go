@@ -589,8 +589,8 @@ func getConfig(ctx context.Context, provider string) (*entity.OAuthConfig, error
 		return &config, nil
 	}
 
-	if env.HasCustomOAuthSecret() {
-		log.Warnf(ctx, "OAUTH_CUSTOM_CLIENTID does not match the Client ID of provider '@{Provider}', so its stored Client Secret and Token URL are used.", dto.Props{
+	if env.CustomOAuthClientIDNearMiss(getCustomOAuth.Result.ClientID) {
+		log.Warnf(ctx, "OAUTH_CUSTOM_CLIENTID only differs from the Client ID of provider '@{Provider}' by whitespace or letter case, so its stored Client Secret and Token URL are used.", dto.Props{
 			"Provider": provider,
 		})
 	}
