@@ -2,6 +2,8 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/getfider/fider/app"
@@ -13,6 +15,11 @@ import (
 
 func TestToTSQuery(t *testing.T) {
 	RegisterT(t)
+
+	manyWords := make([]string, 30)
+	for i := range manyWords {
+		manyWords[i] = fmt.Sprintf("word%d", i)
+	}
 
 	var testcases = []struct {
 		input    string
@@ -30,6 +37,14 @@ func TestToTSQuery(t *testing.T) {
 		{"hello & world", "hello|world"},
 		{"node-js", "node|js"},
 		{"real-time updates", "real|time|updates"},
+		{"word Word WORD other word", "word|other"},
+		{"ส่งออก", "ส่งออก"},
+		{"हिंदी भाषा", "हिंदी|भाषा"},
+		{"re\u0301sume\u0301", "r\u00e9sum\u00e9"},
+		{"\u095b", "\u091c\u093c"},
+		{"\u0301\u0301 \u0300", ""},
+		{"dark \u0301", "dark"},
+		{strings.Join(manyWords, " "), strings.Join(manyWords[:20], "|")},
 	}
 
 	for _, testcase := range testcases {

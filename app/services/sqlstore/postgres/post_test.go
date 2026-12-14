@@ -2,7 +2,9 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,11 +175,10 @@ func TestPostStorage_SearchEnglishPosts_PartialMatch(t *testing.T) {
 	_, err = trx.Execute("INSERT INTO posts (title, slug, number, description, created_at, tenant_id, user_id, status, is_approved, language) VALUES ('OAuth Support', 'oauth-support', 3, 'Support OAuth providers', $1, 1, 1, 0, true, 'english')", now)
 	Expect(err).IsNil()
 
-	// Search for "auth" - should match posts 1 and 2 (prefix matching)
 	searchAuth := &query.SearchPosts{Query: "auth"}
 	err = bus.Dispatch(demoTenantCtx, searchAuth)
 	Expect(err).IsNil()
-	Expect(searchAuth.Result).HasLen(2)
+	Expect(searchAuth.Result).HasLen(3)
 
 	slugs := map[string]bool{}
 	for _, post := range searchAuth.Result {
@@ -185,6 +186,159 @@ func TestPostStorage_SearchEnglishPosts_PartialMatch(t *testing.T) {
 	}
 	Expect(slugs["authentication-system"]).IsTrue()
 	Expect(slugs["authorization-rules"]).IsTrue()
+	Expect(searchAuth.Result[2].Slug).Equals("oauth-support")
+}
+
+func insertSearchPost(number int, title, description, language string, tenantID, userID int) {
+	_, err := trx.Execute("INSERT INTO posts (title, slug, number, description, created_at, tenant_id, user_id, status, is_approved, language) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, true, $8)", title, fmt.Sprintf("post-%d", number), number, description, time.Now(), tenantID, userID, language)
+	Expect(err).IsNil()
+}
+
+func searchSlugs(ctx context.Context, text string) []string {
+	search := &query.SearchPosts{Query: text}
+	Expect(bus.Dispatch(ctx, search)).IsNil()
+	slugs := make([]string, len(search.Result))
+	for i, post := range search.Result {
+		slugs[i] = post.Slug
+	}
+	return slugs
+}
+
+func TestPostStorage_SearchPosts_WordInsideAnotherWord(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Stundenplan drucken", "Bitte als Wochenübersicht", "german", germanTenant.ID, germanJonSnow.ID)
+	insertSearchPost(2, "Dateien teilen", "Ordner freigeben", "german", germanTenant.ID, germanJonSnow.ID)
+
+	Expect(searchSlugs(germanTenantCtx, "plan")).Equals([]string{"post-1"})
+	Expect(searchSlugs(germanTenantCtx, "übersicht")).Equals([]string{"post-1"})
+}
+
+func TestPostStorage_SearchPosts_UrlEmailAndFileName(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Broken link in the manual", "See https://docs.example.org/guide/export.pdf?page=2 or ask help@example.org", "english", 1, 1)
+	insertSearchPost(2, "Dark mode", "Please add a dark theme", "english", 1, 1)
+
+	for _, text := range []string{"https://docs.example.org/guide/export.pdf?page=2", "docs.example.org", "example.org/guide", "export.pdf", "help@example.org"} {
+		Expect(searchSlugs(demoTenantCtx, text)).Equals([]string{"post-1"})
+	}
+}
+
+func TestPostStorage_SearchPosts_PostWithAllWordsIsFirst(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "PDF viewer for PDF files", "pdf pdf pdf export export export", "english", 1, 1)
+	insertSearchPost(2, "Timetable colors", "timetable timetable timetable timetable", "english", 1, 1)
+	insertSearchPost(3, "Export the timetable as PDF", "For printing", "english", 1, 1)
+
+	Expect(searchSlugs(demoTenantCtx, "export the timetable as pdf")).Equals([]string{"post-3", "post-1", "post-2"})
+	Expect(searchSlugs(demoTenantCtx, "timetable pdf")[0]).Equals("post-3")
+}
+
+func TestPostStorage_SearchPosts_PostLanguageDiffersFromTenantLanguage(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Экспорт расписания уроков", "Нужна выгрузка в календарь", "russian", 1, 1)
+	insertSearchPost(2, "Exportación de horarios", "Queremos descargar los horarios", "spanish", 1, 1)
+	insertSearchPost(3, "ตารางเรียนส่งออกเป็นปฏิทิน", "ขอบคุณ", "simple", 1, 1)
+
+	Expect(searchSlugs(demoTenantCtx, "расписание")).Equals([]string{"post-1"})
+	Expect(searchSlugs(demoTenantCtx, "horario")).Equals([]string{"post-2"})
+	Expect(searchSlugs(demoTenantCtx, "ส่งออก")).Equals([]string{"post-3"})
+}
+
+func TestPostStorage_SearchPosts_WordWithoutAccents(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Previsão do tempo", "Notificações para o talhão", "portuguese", 1, 1)
+	insertSearchPost(2, "Resume export", "Download as file", "english", 1, 1)
+
+	Expect(searchSlugs(demoTenantCtx, "previsao")).Equals([]string{"post-1"})
+	Expect(searchSlugs(demoTenantCtx, "notificacoes")).Equals([]string{"post-1"})
+	Expect(searchSlugs(demoTenantCtx, "résumé")).Equals([]string{"post-2"})
+}
+
+func TestPostStorage_SearchPosts_WordWithTypingError(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Stundenplan drucken", "Bitte als Wochenübersicht", "german", germanTenant.ID, germanJonSnow.ID)
+	insertSearchPost(2, "Dateien teilen", "Ordner freigeben", "german", germanTenant.ID, germanJonSnow.ID)
+
+	Expect(searchSlugs(germanTenantCtx, "stundenpaln")).Equals([]string{"post-1"})
+	Expect(searchSlugs(germanTenantCtx, "datein ordnr")).Equals([]string{"post-2"})
+	Expect(searchSlugs(germanTenantCtx, "xyzxyz")).HasLen(0)
+	Expect(searchSlugs(germanTenantCtx, strings.Repeat("a", 300))).HasLen(0)
+
+	similar := &query.FindSimilarPosts{Query: "stundenpaln"}
+	Expect(bus.Dispatch(germanTenantCtx, similar)).IsNil()
+	Expect(similar.Result).HasLen(1)
+}
+
+func TestPostStorage_SearchPosts_HiddenPostDoesNotChangeResult(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Stundenplan drucken", "Bitte als Wochenübersicht", "german", germanTenant.ID, germanJonSnow.ID)
+	insertSearchPost(2, "Geheim stundenpaln", "Anderer Mandant", "german", 1, 1)
+	_, err := trx.Execute("INSERT INTO posts (title, slug, number, description, created_at, tenant_id, user_id, status, is_approved, language) VALUES ('Geheim stundenpaln', 'deleted', 3, 'x', $1, $2, $3, $4, true, 'german'), ('Geheim stundenpaln', 'pending', 4, 'x', $1, $2, $3, 0, false, 'german')", time.Now(), germanTenant.ID, germanJonSnow.ID, int(enum.PostDeleted))
+	Expect(err).IsNil()
+
+	Expect(searchSlugs(germanTenantCtx, "stundenpaln")).Equals([]string{"post-1"})
+	Expect(searchSlugs(germanTenantCtx, "geheim")).HasLen(0)
+}
+
+func TestPostStorage_SearchPosts_TypingErrorAndCommonWord(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Stundenplan drucken", "Bitte in der Wochenübersicht", "german", germanTenant.ID, germanJonSnow.ID)
+	insertSearchPost(2, "Dateien teilen", "Ordner in der Cloud freigeben", "german", germanTenant.ID, germanJonSnow.ID)
+	insertSearchPost(3, "Nicht stören", "Ruhe in der Nacht", "german", germanTenant.ID, germanJonSnow.ID)
+
+	Expect(searchSlugs(germanTenantCtx, "der stundenpaln")[0]).Equals("post-1")
+	Expect(searchSlugs(germanTenantCtx, "stundenpaln in")[0]).Equals("post-1")
+	Expect(searchSlugs(germanTenantCtx, "ordnr teilen")).Equals([]string{"post-2"})
+	Expect(searchSlugs(germanTenantCtx, "sicht")).Equals([]string{"post-1"})
+	Expect(searchSlugs(germanTenantCtx, "sicht stundenpaln")).Equals([]string{"post-1"})
+}
+
+func TestPostStorage_SearchPosts_WordWithCombiningMarks(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "สวัสดี", "ขอบคุณ", "simple", 1, 1)
+	insertSearchPost(2, "नमस्ते दुनिया", "धन्यवाद", "simple", 1, 1)
+	insertSearchPost(3, "ตารางเรียนส่งออกเป็นปฏิทิน", "ขอบคุณ", "simple", 1, 1)
+	insertSearchPost(4, "Resume export", "Download as file", "english", 1, 1)
+
+	Expect(searchSlugs(demoTenantCtx, "ส่งออก")).Equals([]string{"post-3"})
+	Expect(searchSlugs(demoTenantCtx, "हिंदी")).HasLen(0)
+	Expect(searchSlugs(demoTenantCtx, "दुनिया")).Equals([]string{"post-2"})
+	Expect(searchSlugs(demoTenantCtx, "re\u0301sume\u0301")).Equals([]string{"post-4"})
+}
+
+func TestPostStorage_FindSimilarPosts_QueryWithoutWords(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Dark mode", "Please add a dark theme", "english", 1, 1)
+
+	for _, text := range []string{"<->", "😀😀😀", "!!! ???"} {
+		similar := &query.FindSimilarPosts{Query: text}
+		Expect(bus.Dispatch(demoTenantCtx, similar)).IsNil()
+		Expect(similar.Result).HasLen(0)
+	}
+
+	similar := &query.FindSimilarPosts{Query: "dark mode!!!"}
+	Expect(bus.Dispatch(demoTenantCtx, similar)).IsNil()
+	Expect(similar.Result).HasLen(1)
 }
 
 func TestPostStorage_SearchChinesePosts_WordInsideTitle(t *testing.T) {
