@@ -223,6 +223,7 @@ func TestDeleteUserHandler(t *testing.T) {
 	})
 
 	code, _ := mock.NewServer().
+		OnTenant(mock.DemoTenant).
 		AsUser(mock.JonSnow).
 		AddParam("userID", mock.AryaStark.ID).
 		Execute(apiv1.DeleteUser())
@@ -245,10 +246,65 @@ func TestDeleteUserHandler_NotFound(t *testing.T) {
 	})
 
 	code, _ := mock.NewServer().
+		OnTenant(mock.DemoTenant).
 		AsUser(mock.JonSnow).
 		AddParam("userID", 999).
 		Execute(apiv1.DeleteUser())
 
 	Expect(code).Equals(http.StatusNotFound)
+	Expect(deleteCmd).IsNil()
+}
+
+func TestDeleteUserHandler_Forbidden(t *testing.T) {
+	RegisterT(t)
+
+	var deleteCmd *cmd.DeleteUser
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteUser) error {
+		deleteCmd = c
+		return nil
+	})
+
+	testCases := []struct {
+		user   *entity.User
+		target int
+	}{
+		{mock.AryaStark, mock.JonSnow.ID}, // non-admin
+		{mock.JonSnow, mock.JonSnow.ID},   // self
+	}
+
+	for _, tc := range testCases {
+		code, _ := mock.NewServer().
+			OnTenant(mock.DemoTenant).
+			AsUser(tc.user).
+			AddParam("userID", tc.target).
+			Execute(apiv1.DeleteUser())
+
+		Expect(code).Equals(http.StatusForbidden)
+	}
+	Expect(deleteCmd).IsNil()
+}
+
+func TestDeleteUserHandler_Administrator(t *testing.T) {
+	RegisterT(t)
+
+	otherAdmin := &entity.User{ID: 42, Tenant: mock.DemoTenant, Role: enum.RoleAdministrator}
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
+		q.Result = otherAdmin
+		return nil
+	})
+
+	var deleteCmd *cmd.DeleteUser
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteUser) error {
+		deleteCmd = c
+		return nil
+	})
+
+	code, _ := mock.NewServer().
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		AddParam("userID", otherAdmin.ID).
+		Execute(apiv1.DeleteUser())
+
+	Expect(code).Equals(http.StatusBadRequest)
 	Expect(deleteCmd).IsNil()
 }

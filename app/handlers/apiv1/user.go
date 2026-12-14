@@ -127,26 +127,18 @@ func CreateUser() web.HandlerFunc {
 // DeleteUser erases a user's personal data
 func DeleteUser() web.HandlerFunc {
 	return func(c *web.Context) error {
-		userID, err := c.ParamAsInt("userID")
-		if err != nil {
-			return c.NotFound()
+		action := new(actions.DeleteUser)
+		if result := c.BindTo(action); !result.Ok {
+			return c.HandleValidation(result)
 		}
 
-		getUser := &query.GetUserByID{UserID: userID, TenantID: c.Tenant().ID}
-		if err := bus.Dispatch(c, getUser); err != nil {
-			if errors.Cause(err) == app.ErrNotFound {
-				return c.NotFound()
-			}
-			return c.Failure(err)
-		}
-
-		if err := bus.Dispatch(c, &cmd.DeleteUser{UserID: userID}); err != nil {
+		if err := bus.Dispatch(c, &cmd.DeleteUser{UserID: action.UserID}); err != nil {
 			return c.Failure(err)
 		}
 
 		// Demoting removes them from the userlist
 		if env.Config.UserList.Enabled {
-			c.Enqueue(tasks.UserListAddOrRemoveUser(userID, enum.RoleVisitor))
+			c.Enqueue(tasks.UserListAddOrRemoveUser(action.UserID, enum.RoleVisitor))
 		}
 
 		return c.Ok(web.Map{})

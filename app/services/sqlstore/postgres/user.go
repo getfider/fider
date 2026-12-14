@@ -75,8 +75,8 @@ func untrustUser(ctx context.Context, c *cmd.UntrustUser) error {
 func deleteUser(ctx context.Context, c *cmd.DeleteUser) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
 		if _, err := trx.Execute(
-			"UPDATE users SET role = $3, status = $4, name = '', email = '', api_key = null, api_key_date = null WHERE id = $1 AND tenant_id = $2",
-			c.UserID, tenant.ID, enum.RoleVisitor, enum.UserDeleted,
+			"UPDATE users SET role = $3, status = $4, name = '', email = '', api_key = null, api_key_date = null, avatar_type = $5, avatar_bkey = '' WHERE id = $1 AND tenant_id = $2",
+			c.UserID, tenant.ID, enum.RoleVisitor, enum.UserDeleted, enum.AvatarTypeLetter,
 		); err != nil {
 			return errors.Wrap(err, "failed to delete user")
 		}

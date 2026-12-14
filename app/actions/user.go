@@ -92,6 +92,30 @@ func (action *ChangeUserRole) Validate(ctx context.Context, user *entity.User) *
 	return result
 }
 
+//DeleteUser is the action used by an administrator to delete another user
+type DeleteUser struct {
+	UserID int `route:"userID"`
+}
+
+// IsAuthorized returns true if current user is authorized to perform this action
+func (action *DeleteUser) IsAuthorized(ctx context.Context, user *entity.User) bool {
+	return user != nil && user.IsAdministrator() && user.ID != action.UserID
+}
+
+// Validate if current model is valid
+func (action *DeleteUser) Validate(ctx context.Context, user *entity.User) *validate.Result {
+	userByID := &query.GetUserByID{UserID: action.UserID, TenantID: user.Tenant.ID}
+	if err := bus.Dispatch(ctx, userByID); err != nil {
+		return validate.Error(err)
+	}
+
+	result := validate.Success()
+	if userByID.Result.Role == enum.RoleAdministrator {
+		result.AddFieldFailure("userID", "Administrators cannot be deleted. Change their role first.")
+	}
+	return result
+}
+
 //ChangeUserEmail is the action used to change current user's email
 type ChangeUserEmail struct {
 	Email           string `json:"email" format:"lower"`

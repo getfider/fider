@@ -372,18 +372,31 @@ func TestUserStorage_Delete(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
 
-	err := bus.Dispatch(jonSnowCtx, &cmd.DeleteUser{UserID: jonSnow.ID})
+	_, err := trx.Execute("UPDATE users SET avatar_type = $1, avatar_bkey = 'some-key' WHERE id = $2", enum.AvatarTypeCustom, aryaStark.ID)
 	Expect(err).IsNil()
 
-	getByEmail := &query.GetUserByEmail{Email: "jon.snow@got.com"}
+	err = bus.Dispatch(jonSnowCtx, &cmd.DeleteUser{UserID: aryaStark.ID})
+	Expect(err).IsNil()
+
+	getByEmail := &query.GetUserByEmail{Email: "arya.stark@got.com"}
 	err = bus.Dispatch(jonSnowCtx, getByEmail)
 	Expect(errors.Cause(err)).Equals(app.ErrNotFound)
-	Expect(getByEmail.Result).IsNil()
 
-	getByID := &query.GetUserByID{UserID: jonSnow.ID, TenantID: jonSnow.Tenant.ID}
+	getByID := &query.GetUserByID{UserID: aryaStark.ID, TenantID: aryaStark.Tenant.ID}
 	err = bus.Dispatch(jonSnowCtx, getByID)
 	Expect(errors.Cause(err)).Equals(app.ErrNotFound)
-	Expect(getByID.Result).IsNil()
+
+	var avatarType enum.AvatarType
+	var avatarBlobKey string
+	Expect(trx.Scalar(&avatarType, "SELECT avatar_type FROM users WHERE id = $1", aryaStark.ID)).IsNil()
+	Expect(trx.Scalar(&avatarBlobKey, "SELECT avatar_bkey FROM users WHERE id = $1", aryaStark.ID)).IsNil()
+	Expect(avatarType).Equals(enum.AvatarTypeLetter)
+	Expect(avatarBlobKey).Equals("")
+
+	getJon := &query.GetUserByID{UserID: jonSnow.ID, TenantID: jonSnow.Tenant.ID}
+	err = bus.Dispatch(jonSnowCtx, getJon)
+	Expect(err).IsNil()
+	Expect(getJon.Result).Equals(jonSnow)
 }
 
 func TestUserStorage_APIKey(t *testing.T) {
