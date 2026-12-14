@@ -112,6 +112,7 @@ type config struct {
 		Custom struct {
 			ClientID string `env:"OAUTH_CUSTOM_CLIENTID"`
 			Secret   string `env:"OAUTH_CUSTOM_SECRET"`
+			TokenURL string `env:"OAUTH_CUSTOM_TOKENURL"`
 		}
 	}
 	Email struct {
@@ -235,6 +236,17 @@ func mustBeSet(name string) {
 // IsSingleHostMode returns true if host mode is set to single tenant
 func IsSingleHostMode() bool {
 	return Config.HostMode == "single"
+}
+
+// HasCustomOAuthSecret returns true if the custom OAuth client secret and token URL are set in the environment for a single host instance
+func HasCustomOAuthSecret() bool {
+	custom := Config.OAuth.Custom
+	return IsSingleHostMode() && custom.ClientID != "" && custom.Secret != "" && custom.TokenURL != ""
+}
+
+// CustomOAuthSecretApplies returns true if a custom provider with given client ID uses the client secret and token URL from the environment
+func CustomOAuthSecretApplies(clientID string) bool {
+	return HasCustomOAuthSecret() && clientID == Config.OAuth.Custom.ClientID
 }
 
 var hasLegal *bool

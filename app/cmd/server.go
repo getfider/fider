@@ -50,8 +50,13 @@ func RunServer() int {
 		log.Warn(ctx, "GOOGLE_ANALYTICS is set to a Universal Analytics ID, which Google no longer supports. Replace it with a Google Analytics 4 Measurement ID (G-XXXXXXXXXX).")
 	}
 
-	if env.IsMultiHostMode() && (env.Config.OAuth.Custom.ClientID != "" || env.Config.OAuth.Custom.Secret != "") {
-		log.Warn(ctx, "OAUTH_CUSTOM_CLIENTID and OAUTH_CUSTOM_SECRET are ignored when HOST_MODE is multi.")
+	custom := env.Config.OAuth.Custom
+	if custom.ClientID != "" || custom.Secret != "" || custom.TokenURL != "" {
+		if env.IsMultiHostMode() {
+			log.Warn(ctx, "OAUTH_CUSTOM_CLIENTID, OAUTH_CUSTOM_SECRET and OAUTH_CUSTOM_TOKENURL are ignored when HOST_MODE is multi.")
+		} else if !env.HasCustomOAuthSecret() {
+			log.Warn(ctx, "OAUTH_CUSTOM_CLIENTID, OAUTH_CUSTOM_SECRET and OAUTH_CUSTOM_TOKENURL must all be set, otherwise they are ignored and the stored Client Secret and Token URL are used.")
+		}
 	}
 
 	copyEtcFiles(ctx)

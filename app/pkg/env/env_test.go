@@ -67,6 +67,38 @@ func TestSubdomain(t *testing.T) {
 	Expect(env.Subdomain("helloworld.com")).Equals("")
 }
 
+func TestCustomOAuthSecretApplies_SecretFromEnv(t *testing.T) {
+	RegisterT(t)
+
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+
+	env.Config.HostMode = "single"
+	env.Config.OAuth.Custom.ClientID = "custom-client-id"
+	env.Config.OAuth.Custom.Secret = "env-secret"
+	env.Config.OAuth.Custom.TokenURL = "https://provider/oauth/token"
+	Expect(env.HasCustomOAuthSecret()).IsTrue()
+	Expect(env.CustomOAuthSecretApplies("custom-client-id")).IsTrue()
+	Expect(env.CustomOAuthSecretApplies("custom-client-id\n")).IsFalse()
+	Expect(env.CustomOAuthSecretApplies("Custom-Client-ID")).IsFalse()
+	Expect(env.CustomOAuthSecretApplies("")).IsFalse()
+
+	env.Config.OAuth.Custom.TokenURL = ""
+	Expect(env.HasCustomOAuthSecret()).IsFalse()
+	Expect(env.CustomOAuthSecretApplies("custom-client-id")).IsFalse()
+
+	env.Config.OAuth.Custom.TokenURL = "https://provider/oauth/token"
+	env.Config.OAuth.Custom.Secret = ""
+	Expect(env.CustomOAuthSecretApplies("custom-client-id")).IsFalse()
+
+	env.Config.OAuth.Custom.Secret = "env-secret"
+	env.Config.HostMode = "multi"
+	Expect(env.HasCustomOAuthSecret()).IsFalse()
+	Expect(env.CustomOAuthSecretApplies("custom-client-id")).IsFalse()
+}
+
 func TestLogSqlDefaultsToFalse(t *testing.T) {
 	RegisterT(t)
 
