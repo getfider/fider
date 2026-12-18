@@ -579,5 +579,21 @@ func getConfig(ctx context.Context, provider string) (*entity.OAuthConfig, error
 		return nil, err
 	}
 
+	// In single host mode the client secret of the matching custom provider can come from the environment.
+	// The token URL comes with it, so the secret is only ever sent where the operator set it,
+	// never to a URL an administrator can edit. Both are set on a copy, so they never reach the stored config.
+	if env.CustomOAuthSecretApplies(getCustomOAuth.Result.ClientID) {
+		config := *getCustomOAuth.Result
+		config.ClientSecret = env.Config.OAuth.Custom.Secret
+		config.TokenURL = env.Config.OAuth.Custom.TokenURL
+		return &config, nil
+	}
+
+	if env.CustomOAuthClientIDNearMiss(getCustomOAuth.Result.ClientID) {
+		log.Warnf(ctx, "OAUTH_CUSTOM_CLIENTID only differs from the Client ID of provider '@{Provider}' by whitespace or letter case, so its stored Client Secret and Token URL are used.", dto.Props{
+			"Provider": provider,
+		})
+	}
+
 	return getCustomOAuth.Result, nil
 }
