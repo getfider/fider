@@ -164,6 +164,7 @@ func TestUpdateUserSettingsHandler_NewSettings(t *testing.T) {
 
 func TestChangeRoleHandler_Valid(t *testing.T) {
 	RegisterT(t)
+	ownerIs(mock.JonSnow)
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
 		if q.UserID == mock.AryaStark.ID {
