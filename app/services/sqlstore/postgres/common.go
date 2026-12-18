@@ -10,44 +10,41 @@ import (
 	"github.com/getfider/fider/app/models/enum"
 	"github.com/getfider/fider/app/models/query"
 	"github.com/getfider/fider/app/pkg/web"
+	"golang.org/x/text/unicode/norm"
 )
 
-// allowedTextRunes matches any character that is NOT a Unicode letter (\p{L}), number (\p{N}), space, or pipe.
+// allowedTextRunes matches any character that is NOT a Unicode letter (\p{L}), mark (\p{M}), number (\p{N}), space, or pipe.
+// Without the marks, a word with an accent or vowel sign breaks into parts (Thai, Hindi, Arabic).
 // This allows both Latin and non-Latin scripts to be preserved for full-text search.
-var allowedTextRunes = regexp.MustCompile(`[^\p{L}\p{N} |]+`)
+var allowedTextRunes = regexp.MustCompile(`[^\p{L}\p{M}\p{N} |]+`)
 var replaceOr = strings.NewReplacer("|", " ")
-var cjkRunes = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]`)
+
+// A word of only marks becomes empty when the accents go away, and an empty word is in each post.
+var letterOrNumber = regexp.MustCompile(`[\p{L}\p{N}]`)
+
+// Each search word makes the search slower, thus a search uses only the first words.
+const maxSearchWords = 20
 
 // ToTSQuery converts input to another string that can be safely used for ts_query
 func ToTSQuery(input string) string {
-	input = replaceOr.Replace(allowedTextRunes.ReplaceAllString(input, " "))
-	return strings.Join(strings.Fields(input), "|")
-}
-
-// cjkLikePatterns returns ILIKE patterns for the CJK words of a ToTSQuery result.
-// Postgres has no CJK parser, so a run of these characters is a single lexeme and
-// a word inside it can't be found through the tsvector.
-func cjkLikePatterns(tsQuery string) []string {
-	var patterns []string
-	for _, word := range strings.Split(tsQuery, "|") {
-		if cjkRunes.MatchString(word) {
-			patterns = append(patterns, "%"+word+"%")
+	// NFC gives each letter one form, thus two ways to type the same letter find the same posts.
+	input = replaceOr.Replace(allowedTextRunes.ReplaceAllString(norm.NFC.String(input), " "))
+	seen := map[string]bool{}
+	words := []string{}
+	for _, word := range strings.Fields(input) {
+		key := strings.ToLower(word)
+		if !seen[key] && len(words) < maxSearchWords && letterOrNumber.MatchString(word) {
+			seen[key] = true
+			words = append(words, word)
 		}
 	}
-	return patterns
+	return strings.Join(words, "|")
 }
 
 // SanitizeString converts input to another string that only contains utf-8 characters and not-null characters
 func SanitizeString(input string) string {
 	input = strings.ReplaceAll(input, "\u0000", "")
 	return strings.ToValidUTF8(input, "")
-}
-
-// MapLocaleToTSConfig maps a tenant's locale short key to the corresponding PostgreSQL text search configuration.
-// Returns 'simple' if no match is found or if PostgreSQL doesn't have native support for the language.
-// All locale definitions are centralized in app/models/enum/locale.go
-func MapLocaleToTSConfig(locale string) string {
-	return enum.MapLocaleToTSConfig(locale)
 }
 
 func getViewData(query query.SearchPosts, tagsPlaceholder int) (string, []enum.PostStatus, string) {

@@ -70,6 +70,7 @@ var (
 																p.description,
 																p.created_at,
 																p.search,
+																p.language,
 																COALESCE(agg_s.all, 0) as votes_count,
 																COALESCE(agg_c.all, 0) as comments_count,
 																COALESCE(agg_s.recent, 0) AS recent_votes_count,
@@ -369,47 +370,101 @@ func preprocessSearchQuery(query string) string {
 	return strings.Join(filteredWords, " ")
 }
 
+// The plain text is lowercase and has no accents, thus "cafe" finds "Café".
+// OFFSET 0 makes Postgres make the plain text one time for each post, not one time for each word.
+const postPlain = `LATERAL (
+	SELECT lower(unaccent(q.title)) AS title, lower(unaccent(q.description)) AS description OFFSET 0
+) AS plain`
+
+// The text search finds a word also in a different form. strpos finds it also inside a longer word or a URL.
+const wordInPost = `(strpos(plain.title, plain_word) > 0
+	OR strpos(plain.description, plain_word) > 0
+	OR q.search @@ to_tsquery(map_language_to_tsvector(q.language), word || ':*'))`
+
+// searchWords counts how many of the search words ($3, with "|" between them) are in each post.
+// An unknown word ($%d) is in no post, thus it is possibly a typing error. It also finds a post word that is almost the same.
+// A word with fewer than 4 letters must be the same. Longer words can have 1 or 2 different letters.
+// levenshtein_less_equal fails for words with more than 255 letters.
+const searchWords = postPlain + `, LATERAL (
+	SELECT
+		COUNT(*) AS found,
+		SUM(distance) AS distance,
+		COUNT(*) FILTER (WHERE q.search @@ to_tsquery(map_language_to_tsvector(q.language), word || ':*')) AS found_as_word,
+		COUNT(*) FILTER (WHERE strpos(plain.title, plain_word) > 0) AS found_in_title,
+		ts_rank_cd(q.search, to_tsquery(map_language_to_tsvector(q.language), replace($3, '|', ':* | ') || ':*')) +
+			ts_rank_cd(q.search, to_tsquery('simple', replace($3, '|', ':* | ') || ':*')) AS rank
+	FROM unnest(string_to_array(lower($3), '|')) AS word, unaccent(word) AS plain_word, LATERAL (
+		SELECT CASE
+			WHEN ` + wordInPost + ` THEN 0
+			WHEN word = ANY(string_to_array($%d, '|')) THEN (
+				SELECT MIN(levenshtein_less_equal(lexeme, word, 2))
+				FROM unnest(q.search)
+				WHERE length(lexeme) <= 255
+			)
+		END AS distance
+	) AS nearest
+	WHERE distance <= LEAST(length(word) / 4, 2)
+) AS words`
+
+const searchOrder = "words.found DESC, words.distance, words.found_as_word DESC, words.found_in_title DESC, words.rank DESC, q.id"
+
+// unknownWords gives the search words ($3) that are in no post that the user can see.
+// It must not look at hidden posts, or a search shows which words are in them. Only 3 words, because this is slow.
+const unknownWords = `
+	SELECT COALESCE(string_agg(word, '|'), '') FROM (
+		SELECT word
+		FROM unnest(string_to_array(lower($3), '|')) AS word, unaccent(word) AS plain_word
+		WHERE length(word) BETWEEN 4 AND 255 AND NOT EXISTS (
+			SELECT FROM (%s) AS q, ` + postPlain + `
+			WHERE ` + wordInPost + `
+		)
+		LIMIT 3
+	) AS unknown`
+
+// Postgres sends a notice for each post when a search word is a stop word. This stops these notices.
+const searchQuiet = "SET LOCAL client_min_messages = warning"
+
+func selectPostsByWords(trx *dbx.Trx, posts *[]*dbEntities.Post, innerQuery, condition, limit string, params ...any) error {
+	if _, err := trx.Execute(searchQuiet); err != nil {
+		return err
+	}
+
+	var unknown string
+	if err := trx.Scalar(&unknown, fmt.Sprintf(unknownWords, innerQuery), params[:3]...); err != nil {
+		return err
+	}
+
+	sql := fmt.Sprintf(`
+		SELECT q.* FROM (%s) AS q, %s
+		WHERE words.found > 0 %s
+		ORDER BY %s
+		LIMIT %s
+	`, innerQuery, fmt.Sprintf(searchWords, len(params)+1), condition, searchOrder, limit)
+	return trx.Select(posts, sql, append(params, unknown)...)
+}
+
 func findSimilarPosts(ctx context.Context, q *query.FindSimilarPosts) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
 		innerQuery := buildPostQuery(user, "p.tenant_id = $1 AND p.status = ANY($2)", "")
 
 		filteredQuery := preprocessSearchQuery(q.Query)
+		tsQuery := ToTSQuery(SanitizeString(q.Query))
 
 		var (
 			posts []*dbEntities.Post
 			err   error
 		)
 
-		if filteredQuery == "" {
+		if filteredQuery == "" || tsQuery == "" {
 			q.Result = make([]*entity.Post, 0)
 		} else {
-			tsConfig := MapLocaleToTSConfig(tenant.Locale)
-
-			// Build tsquery with AND operator between words and prefix matching on each word
-			// The search column already contains both language-specific and simple tsvectors
-			tsQueryExpr := fmt.Sprintf("to_tsquery('%s', regexp_replace(regexp_replace($3, '\\\\s+', ':* & ', 'g'), '$', ':*'))", tsConfig)
-			tsQuerySimple := "to_tsquery('simple', regexp_replace(regexp_replace($3, '\\\\s+', ':* & ', 'g'), '$', ':*'))"
-
-			// Use ts_rank_cd (cover density ranking) for better relevance scoring
-			// Query against the generated search column which combines language-specific and simple tsvectors
-			score := fmt.Sprintf("ts_rank_cd(q.search, %s) + ts_rank_cd(q.search, %s)", tsQueryExpr, tsQuerySimple)
-
-			// Match against the pre-computed search column
-			whereParts := fmt.Sprintf(`q.search @@ %s OR q.search @@ %s`, tsQueryExpr, tsQuerySimple)
-
-			sql := fmt.Sprintf(`
-				SELECT * FROM (%s) AS q
-				WHERE %s
-				ORDER BY %s DESC
-				LIMIT 5
-			`, innerQuery, whereParts, score)
-			err = trx.Select(&posts, sql, tenant.ID, pq.Array([]enum.PostStatus{
+			err = selectPostsByWords(trx, &posts, innerQuery, "", "5", tenant.ID, pq.Array([]enum.PostStatus{
 				enum.PostOpen,
 				enum.PostStarted,
 				enum.PostPlanned,
 				enum.PostCompleted,
 				enum.PostDeclined,
-			}), ToTSQuery(SanitizeString(q.Query)))
+			}), tsQuery)
 		}
 		if err != nil {
 			return errors.Wrap(err, "failed to find similar posts")
@@ -452,43 +507,17 @@ func searchPosts(ctx context.Context, q *query.SearchPosts) error {
 				return nil
 			}
 
-			tsConfig := MapLocaleToTSConfig(tenant.Locale)
-
-			tsQueryExpr := fmt.Sprintf("to_tsquery('%s', regexp_replace(regexp_replace($3, '\\\\s+', ':* & ', 'g'), '$', ':*'))", tsConfig)
-			tsQuerySimple := "to_tsquery('simple', regexp_replace(regexp_replace($3, '\\\\s+', ':* & ', 'g'), '$', ':*'))"
-
-			score := fmt.Sprintf("ts_rank_cd(q.search, %s) + ts_rank_cd(q.search, %s)", tsQueryExpr, tsQuerySimple)
-
-			searchPredicate := fmt.Sprintf(`q.search @@ %s OR q.search @@ %s`, tsQueryExpr, tsQuerySimple)
-
-			nextParam := 4
-			patterns := cjkLikePatterns(tsQuery)
-			if len(patterns) > 0 {
-				searchPredicate += " OR q.title ILIKE ANY($4) OR q.description ILIKE ANY($4)"
-				nextParam = 5
-			}
-
-			condition, statuses, _ := getViewData(*q, nextParam)
+			condition, statuses, _ := getViewData(*q, 4)
 
 			if q.MyPostsOnly && user != nil {
 				condition += " AND user_id = " + strconv.Itoa(user.ID)
 			}
 
-			sql := fmt.Sprintf(`
-				SELECT * FROM (%s) AS q
-				WHERE (%s) %s
-				ORDER BY %s DESC
-				LIMIT %s
-			`, innerQuery, searchPredicate, condition, score, q.Limit)
-
 			params := []interface{}{tenant.ID, pq.Array(statuses), tsQuery}
-			if len(patterns) > 0 {
-				params = append(params, pq.Array(patterns))
-			}
 			if len(q.Tags) > 0 && !q.NoTagsOnly {
 				params = append(params, pq.Array(q.Tags))
 			}
-			err = trx.Select(&posts, sql, params...)
+			err = selectPostsByWords(trx, &posts, innerQuery, condition, q.Limit, params...)
 		} else {
 			condition, statuses, sort := getViewData(*q, 3)
 
