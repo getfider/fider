@@ -119,6 +119,11 @@ func DeclineCommentAndBlock() web.HandlerFunc {
 			return c.Failure(err)
 		}
 
+		// Decline only applies to pending comments; check before blocking so it isn't half done
+		if getComment.Result.IsApproved {
+			return c.NotFound()
+		}
+
 		err = bus.Dispatch(c, &cmd.BlockUser{UserID: getComment.Result.User.ID})
 		if err != nil {
 			return c.Failure(err)

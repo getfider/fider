@@ -85,8 +85,33 @@ func approveComment(ctx context.Context, c *cmd.ApproveComment) error {
 	})
 }
 
+// isCommentPending reports whether the comment is still awaiting moderation.
+// Approved, deleted or unknown comments are not pending. The row is locked so a
+// concurrent approval can't slip in between this check and the decline.
+func isCommentPending(trx *dbx.Trx, tenant *entity.Tenant, commentID int) (bool, error) {
+	var isApproved bool
+	err := trx.Scalar(&isApproved, "SELECT is_approved FROM comments WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL FOR UPDATE", commentID, tenant.ID)
+	if errors.Cause(err) == app.ErrNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !isApproved, nil
+}
+
 func declineComment(ctx context.Context, c *cmd.DeclineComment) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
+		pending, err := isCommentPending(trx, tenant, c.CommentID)
+		if err != nil {
+			return errors.Wrap(err, "failed to get comment to decline")
+		}
+
+		// Only pending comments can be declined; removing a published comment is a regular delete
+		if !pending {
+			return app.ErrNotFound
+		}
+
 		deleteComment := &cmd.DeleteComment{CommentID: c.CommentID}
 		return bus.Dispatch(ctx, deleteComment)
 	})
@@ -156,6 +181,14 @@ func bulkDeclineItems(ctx context.Context, c *cmd.BulkDeclineItems) error {
 
 		if len(c.CommentIDs) > 0 {
 			for _, commentID := range c.CommentIDs {
+				pending, err := isCommentPending(trx, tenant, commentID)
+				if err != nil {
+					return errors.Wrap(err, "failed to get comment for bulk decline")
+				}
+				if !pending {
+					continue
+				}
+
 				deleteComment := &cmd.DeleteComment{CommentID: commentID}
 				if err := bus.Dispatch(ctx, deleteComment); err != nil {
 					return errors.Wrap(err, "failed to bulk decline comment")
