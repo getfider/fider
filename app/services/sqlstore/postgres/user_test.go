@@ -258,6 +258,57 @@ func TestUserStorage_UpdateSettings(t *testing.T) {
 	Expect(getUser.Result.AvatarBlobKey).Equals("jon.png")
 }
 
+func TestUserStorage_UpdateCurrentUser_DeletesReplacedAvatar(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	deleted := []string{}
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteBlob) error {
+		deleted = append(deleted, c.Key)
+		return nil
+	})
+
+	jon := *jonSnow
+	jon.AvatarBlobKey = "avatars/old.png"
+	ctx := withUser(jonSnowCtx, &jon)
+
+	// Same key: nothing to clean up
+	err := bus.Dispatch(ctx, &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeCustom, Avatar: &dto.ImageUpload{BlobKey: "avatars/old.png"}})
+	Expect(err).IsNil()
+	Expect(deleted).HasLen(0)
+
+	// New upload replaces the old file
+	err = bus.Dispatch(ctx, &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeCustom, Avatar: &dto.ImageUpload{BlobKey: "avatars/new.png"}})
+	Expect(err).IsNil()
+	Expect(deleted).Equals([]string{"avatars/old.png"})
+
+	// Removing the avatar deletes the file too
+	jon.AvatarBlobKey = "avatars/new.png"
+	err = bus.Dispatch(ctx, &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeLetter, Avatar: &dto.ImageUpload{BlobKey: "avatars/new.png", Remove: true}})
+	Expect(err).IsNil()
+	Expect(deleted).Equals([]string{"avatars/old.png", "avatars/new.png"})
+
+	// Keys outside avatars/ are never deleted
+	jon.AvatarBlobKey = "logos/not-an-avatar.png"
+	err = bus.Dispatch(ctx, &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeLetter, Avatar: &dto.ImageUpload{Remove: true}})
+	Expect(err).IsNil()
+	Expect(deleted).HasLen(2)
+}
+
+func TestUserStorage_UpdateCurrentUser_AvatarDeleteFailureIsIgnored(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteBlob) error {
+		return errors.New("storage unavailable")
+	})
+
+	jon := *jonSnow
+	jon.AvatarBlobKey = "avatars/old.png"
+	err := bus.Dispatch(withUser(jonSnowCtx, &jon), &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeLetter, Avatar: &dto.ImageUpload{Remove: true}})
+	Expect(err).IsNil()
+}
+
 func TestUserStorage_ChangeRole(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
@@ -375,7 +426,13 @@ func TestUserStorage_Delete(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
 
-	_, err := trx.Execute("UPDATE users SET avatar_type = $1, avatar_bkey = 'some-key' WHERE id = $2", enum.AvatarTypeCustom, aryaStark.ID)
+	var deletedBlob string
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteBlob) error {
+		deletedBlob = c.Key
+		return nil
+	})
+
+	_, err := trx.Execute("UPDATE users SET avatar_type = $1, avatar_bkey = 'avatars/arya.png' WHERE id = $2", enum.AvatarTypeCustom, aryaStark.ID)
 	Expect(err).IsNil()
 
 	err = bus.Dispatch(jonSnowCtx, &cmd.DeleteUser{UserID: aryaStark.ID})
@@ -395,6 +452,7 @@ func TestUserStorage_Delete(t *testing.T) {
 	Expect(trx.Scalar(&avatarBlobKey, "SELECT avatar_bkey FROM users WHERE id = $1", aryaStark.ID)).IsNil()
 	Expect(avatarType).Equals(enum.AvatarTypeLetter)
 	Expect(avatarBlobKey).Equals("")
+	Expect(deletedBlob).Equals("avatars/arya.png")
 
 	getJon := &query.GetUserByID{UserID: jonSnow.ID, TenantID: jonSnow.Tenant.ID}
 	err = bus.Dispatch(jonSnowCtx, getJon)

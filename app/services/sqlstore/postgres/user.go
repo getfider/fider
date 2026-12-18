@@ -12,8 +12,10 @@ import (
 	"github.com/getfider/fider/app/models/entity"
 	"github.com/getfider/fider/app/models/enum"
 	"github.com/getfider/fider/app/models/query"
+	"github.com/getfider/fider/app/pkg/bus"
 	"github.com/getfider/fider/app/pkg/dbx"
 	"github.com/getfider/fider/app/pkg/errors"
+	"github.com/getfider/fider/app/pkg/log"
 	"github.com/getfider/fider/app/pkg/rand"
 	"github.com/getfider/fider/app/services/sqlstore/dbEntities"
 )
@@ -84,8 +86,28 @@ func untrustUser(ctx context.Context, c *cmd.UntrustUser) error {
 	})
 }
 
+// deleteAvatarBlob removes an uploaded avatar that is no longer used. Only keys under
+// avatars/ are deleted, so a stray key can never remove another kind of blob. It is
+// best effort: a failed delete is logged and never fails the user's update or deletion.
+// ponytail: runs before the request commits, so on S3/fs a later rollback leaves the user
+// pointing at a deleted file; enqueue it as a post-commit task if that ever matters.
+func deleteAvatarBlob(ctx context.Context, key string) {
+	if !strings.HasPrefix(key, "avatars/") {
+		return
+	}
+	if err := bus.Dispatch(ctx, &cmd.DeleteBlob{Key: key}); err != nil {
+		log.Error(ctx, errors.Wrap(err, "failed to delete avatar blob '%s'", key))
+	}
+}
+
 func deleteUser(ctx context.Context, c *cmd.DeleteUser) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
+		var avatarBlobKey string
+		err := trx.Scalar(&avatarBlobKey, "SELECT avatar_bkey FROM users WHERE id = $1 AND tenant_id = $2", c.UserID, tenant.ID)
+		if err != nil && errors.Cause(err) != app.ErrNotFound {
+			return errors.Wrap(err, "failed to get user's avatar")
+		}
+
 		if _, err := trx.Execute(
 			"UPDATE users SET role = $3, status = $4, name = '', email = '', api_key = null, api_key_date = null, avatar_type = $5, avatar_bkey = '' WHERE id = $1 AND tenant_id = $2",
 			c.UserID, tenant.ID, enum.RoleVisitor, enum.UserDeleted, enum.AvatarTypeLetter,
@@ -114,6 +136,8 @@ func deleteUser(ctx context.Context, c *cmd.DeleteUser) error {
 				return errors.Wrap(err, "failed to delete user's %s records", table)
 			}
 		}
+
+		deleteAvatarBlob(ctx, avatarBlobKey)
 
 		return nil
 	})
@@ -294,6 +318,11 @@ func updateCurrentUser(ctx context.Context, c *cmd.UpdateCurrentUser) error {
 		_, err := trx.Execute(cmd, user.ID, tenant.ID, c.Name, c.AvatarType, c.Avatar.BlobKey)
 		if err != nil {
 			return errors.Wrap(err, "failed to update user")
+		}
+
+		// A new upload gets a new key, and removing clears it, so the old file is orphaned
+		if user.AvatarBlobKey != c.Avatar.BlobKey {
+			deleteAvatarBlob(ctx, user.AvatarBlobKey)
 		}
 		return nil
 	})
