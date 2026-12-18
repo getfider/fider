@@ -1,6 +1,6 @@
 import "./ImageUploader.scss"
 
-import React from "react"
+import React, { useContext, useRef, useState } from "react"
 import { ValidationContext } from "./Form"
 import { DisplayError, hasError } from "./DisplayError"
 import { classSet, fileToBase64, uploadedImageURL } from "@fider/services"
@@ -22,28 +22,19 @@ interface ImageUploaderProps {
   onChange(state: ImageUpload, instanceID?: string, previewURL?: string): void
 }
 
-interface ImageUploaderState extends ImageUpload {
-  previewURL?: string
-  showModal: boolean
-}
+export const ImageUploader: React.FC<ImageUploaderProps> = (props) => {
+  const ctx = useContext(ValidationContext)
+  const fileSelector = useRef<HTMLInputElement | null>(null)
 
-export class ImageUploader extends React.Component<ImageUploaderProps, ImageUploaderState> {
-  private fileSelector?: HTMLInputElement | null
+  const [upload, setUpload] = useState<ImageUpload["upload"]>(undefined)
+  const [remove, setRemove] = useState(false)
+  const [previewURL, setPreviewURL] = useState<string | undefined>(() => uploadedImageURL(props.bkey))
+  const [showModal, setShowModal] = useState(false)
 
-  constructor(props: ImageUploaderProps) {
-    super(props)
-    this.state = {
-      upload: undefined,
-      remove: false,
-      showModal: false,
-      previewURL: uploadedImageURL(this.props.bkey),
-    }
-  }
-
-  public fileChanged = async (e: React.ChangeEvent<HTMLInputElement>, ctx?: React.ContextType<typeof ValidationContext>) => {
+  const fileChanged = async (e: React.ChangeEvent<HTMLInputElement>) => {
     // Clear error for this field when user interacts with it
-    if (ctx?.clearError && hasError(this.props.field, ctx.error)) {
-      ctx.clearError(this.props.field)
+    if (ctx.clearError && hasError(props.field, ctx.error)) {
+      ctx.clearError(props.field)
     }
 
     if (e.target.files && e.target.files[0]) {
@@ -60,125 +51,113 @@ export class ImageUploader extends React.Component<ImageUploaderProps, ImageUplo
       }
 
       const base64 = await fileToBase64(file)
-      this.setState(
+      const nextUpload = {
+        fileName: file.name,
+        content: base64,
+        contentType: file.type,
+      }
+      const nextPreviewURL = `data:${file.type};base64,${base64}`
+
+      setUpload(nextUpload)
+      setRemove(false)
+      setPreviewURL(nextPreviewURL)
+
+      props.onChange(
         {
-          bkey: this.props.bkey,
-          upload: {
-            fileName: file.name,
-            content: base64,
-            contentType: file.type,
-          },
+          bkey: props.bkey,
+          upload: nextUpload,
           remove: false,
-          previewURL: `data:${file.type};base64,${base64}`,
         },
-        () => {
-          this.props.onChange(this.state, this.props.instanceID, this.state.previewURL)
-        }
+        props.instanceID,
+        nextPreviewURL
       )
     }
   }
 
-  public removeFile = async (ctx?: React.ContextType<typeof ValidationContext>) => {
+  const removeFile = () => {
     // Clear error for this field when user interacts with it
-    if (ctx?.clearError && hasError(this.props.field, ctx.error)) {
-      ctx.clearError(this.props.field)
+    if (ctx.clearError && hasError(props.field, ctx.error)) {
+      ctx.clearError(props.field)
     }
 
-    if (this.fileSelector) {
-      this.fileSelector.value = ""
+    if (fileSelector.current) {
+      fileSelector.current.value = ""
     }
 
-    this.setState(
+    setUpload(undefined)
+    setRemove(true)
+    setPreviewURL(undefined)
+
+    props.onChange(
       {
-        bkey: this.props.bkey,
+        bkey: props.bkey,
         remove: true,
         upload: undefined,
-        previewURL: undefined,
       },
-      () => {
-        this.props.onChange(
-          {
-            bkey: this.state.bkey,
-            remove: this.state.remove,
-            upload: this.state.upload,
-          },
-          this.props.instanceID,
-          this.state.previewURL
-        )
-      }
+      props.instanceID,
+      undefined
     )
   }
 
-  public selectFile = async () => {
-    if (this.fileSelector) {
-      this.fileSelector.click()
-    }
+  const selectFile = () => {
+    fileSelector.current?.click()
   }
 
-  private openModal = () => {
-    this.setState({ showModal: true })
+  const openModal = () => {
+    setShowModal(true)
   }
 
-  private closeModal = async () => {
-    this.setState({ showModal: false })
+  const closeModal = () => {
+    setShowModal(false)
   }
 
-  private modal() {
-    return (
-      <Modal.Window className="c-image-viewer-modal" isOpen={this.state.showModal} onClose={this.closeModal} center={false} size="fluid">
-        <Modal.Content>{this.props.bkey ? <img alt="" src={uploadedImageURL(this.props.bkey)} /> : <img alt="" src={this.state.previewURL} />}</Modal.Content>
+  const isUploading = !!upload
+  const hasFile = (!remove && !!props.bkey) || isUploading
+
+  return (
+    <div
+      className={classSet({
+        "c-form-field": true,
+        "c-image-upload": true,
+        "m-error": hasError(props.field, ctx.error),
+      })}
+    >
+      <Modal.Window className="c-image-viewer-modal" isOpen={showModal} onClose={closeModal} center={false} size="fluid">
+        <Modal.Content>
+          <img alt="" src={previewURL} />
+        </Modal.Content>
 
         <Modal.Footer>
-          <Button variant="tertiary" onClick={this.closeModal}>
+          <Button variant="tertiary" onClick={closeModal}>
             Close
           </Button>
         </Modal.Footer>
       </Modal.Window>
-    )
-  }
 
-  public render() {
-    const isUploading = !!this.state.upload
-    const hasFile = (!this.state.remove && this.props.bkey) || isUploading
+      {props.label && <label htmlFor={`input-${props.field}`}>{props.label}</label>}
 
-    return (
-      <ValidationContext.Consumer>
-        {(ctx) => (
-          <div
-            className={classSet({
-              "c-form-field": true,
-              "c-image-upload": true,
-              "m-error": hasError(this.props.field, ctx.error),
-            })}
-          >
-            {this.modal()}
-            {this.props.label && <label htmlFor={`input-${this.props.field}`}>{this.props.label}</label>}
+      {hasFile && (
+        <div className="preview h-20">
+          <img alt="" onClick={openModal} src={previewURL} />
+          {!props.disabled && (
+            <Button onClick={removeFile} variant="danger">
+              X
+            </Button>
+          )}
+        </div>
+      )}
 
-            {hasFile && (
-              <div className="preview h-20">
-                <img alt="" onClick={this.openModal} src={this.state.previewURL} />
-                {!this.props.disabled && (
-                  <Button onClick={() => this.removeFile(ctx)} variant="danger">
-                    X
-                  </Button>
-                )}
-              </div>
-            )}
-
-            <input ref={(e) => (this.fileSelector = e)} type="file" onChange={(e) => this.fileChanged(e, ctx)} accept="image/*" />
-            {!hasFile &&
-              (this.props.addImageButton ? (
-                <div onClick={this.selectFile}>{this.props.addImageButton}</div>
-              ) : (
-                <Button onClick={this.selectFile} disabled={this.props.disabled}>
-                  <Icon sprite={IconPhotograph} />
-                </Button>
-              ))}
-            <DisplayError fields={[this.props.field]} error={ctx.error} />
-            {this.props.children}
-          </div>
-        )}
-      </ValidationContext.Consumer>
-    )
-  }
+      <input ref={fileSelector} type="file" onChange={fileChanged} accept="image/*" />
+      {!hasFile &&
+        (props.addImageButton ? (
+          <div onClick={selectFile}>{props.addImageButton}</div>
+        ) : (
+          <Button onClick={selectFile} disabled={props.disabled}>
+            <Icon sprite={IconPhotograph} />
+          </Button>
+        ))}
+      <DisplayError fields={[props.field]} error={ctx.error} />
+      {props.children}
+    </div>
+  )
 }
