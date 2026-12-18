@@ -67,6 +67,40 @@ func TestModerationStorage_DeclineOnlyRemovesPendingPosts(t *testing.T) {
 	Expect(status(approved.Result.ID)).Equals(enum.PostOpen)
 }
 
+func TestModerationStorage_DeclineOnlyRemovesPendingComments(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	newPost := &cmd.AddNewPost{Title: "My new post", Description: "with this description"}
+	bus.MustDispatch(aryaStarkCtx, newPost)
+	approved := &cmd.AddNewComment{Post: newPost.Result, Content: "Approved comment"}
+	pending := &cmd.AddNewComment{Post: newPost.Result, Content: "Pending comment"}
+	bus.MustDispatch(aryaStarkCtx, approved, pending)
+	_, err := trx.Execute("UPDATE comments SET is_approved = false WHERE id = $1", pending.Result.ID)
+	Expect(err).IsNil()
+
+	err = bus.Dispatch(jonSnowCtx, &cmd.DeclineComment{CommentID: approved.Result.ID})
+	Expect(errors.Cause(err)).Equals(app.ErrNotFound)
+	bus.MustDispatch(jonSnowCtx, &cmd.DeclineComment{CommentID: pending.Result.ID})
+
+	isDeleted := func(commentID int) (deleted bool) {
+		Expect(trx.Scalar(&deleted, "SELECT deleted_at IS NOT NULL FROM comments WHERE id = $1", commentID)).IsNil()
+		return
+	}
+	Expect(isDeleted(approved.Result.ID)).IsFalse()
+	Expect(isDeleted(pending.Result.ID)).IsTrue()
+
+	// Bulk decline skips approved comments, removes pending ones and ignores comments that are already gone
+	pendingAgain := &cmd.AddNewComment{Post: newPost.Result, Content: "Another pending comment"}
+	bus.MustDispatch(aryaStarkCtx, pendingAgain)
+	_, err = trx.Execute("UPDATE comments SET is_approved = false WHERE id = $1", pendingAgain.Result.ID)
+	Expect(err).IsNil()
+
+	bus.MustDispatch(jonSnowCtx, &cmd.BulkDeclineItems{CommentIDs: []int{approved.Result.ID, pendingAgain.Result.ID, pending.Result.ID}})
+	Expect(isDeleted(approved.Result.ID)).IsFalse()
+	Expect(isDeleted(pendingAgain.Result.ID)).IsTrue()
+}
+
 func TestModerationStorage_EditsByModeratedUsersReturnToQueue(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
