@@ -27,6 +27,11 @@ import (
 // IncomingStripeWebhook handles all incoming requests from Stripe Webhooks
 func IncomingStripeWebhook() web.HandlerFunc {
 	return func(c *web.Context) error {
+		// Fail closed: with an empty secret anyone can compute a valid Stripe-Signature
+		if !env.IsBillingEnabled() || env.Config.Stripe.WebhookSecret == "" {
+			return c.NotFound()
+		}
+
 		payload := []byte(c.Request.Body)
 		sigHeader := c.Request.GetHeader("Stripe-Signature")
 		event, err := webhook.ConstructEvent(payload, sigHeader, env.Config.Stripe.WebhookSecret)

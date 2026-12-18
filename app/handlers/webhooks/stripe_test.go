@@ -112,7 +112,8 @@ func post(eventType string, object map[string]any, previous ...map[string]any) i
 	body, _ := json.Marshal(map[string]any{
 		"id": "evt_1", "object": "event", "api_version": stripe.APIVersion, "type": eventType, "data": data,
 	})
-	signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: body, Secret: whSecret})
+	// Sign with whatever secret is configured, so an empty one produces the forgeable signature
+	signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: body, Secret: env.Config.Stripe.WebhookSecret})
 	code, _ := mock.NewServer().
 		AddHeader("Stripe-Signature", signed.Header).
 		ExecutePost(webhooks.IncomingStripeWebhook(), string(body))
@@ -125,6 +126,30 @@ func setupCheckoutCompleted() (string, map[string]any) {
 		"customer": "cus_new", "setup_intent": "seti_1",
 		"metadata": map[string]string{"tenant_id": "42", "price_id": "price_1"},
 	}
+}
+
+func legacyCheckoutCompleted() (string, map[string]any) {
+	return "checkout.session.completed", map[string]any{
+		"id": "cs_1", "object": "checkout.session", "mode": "subscription",
+		"customer": "cus_new", "subscription": "sub_new",
+		"metadata": map[string]string{"tenant_id": "42"},
+	}
+}
+
+func TestStripe_EmptyWebhookSecret_Rejected(t *testing.T) {
+	_, activated := setup(t, "")
+	env.Config.Stripe.WebhookSecret = ""
+
+	Expect(post(legacyCheckoutCompleted())).Equals(http.StatusNotFound)
+	Expect(*activated).HasLen(0)
+}
+
+func TestStripe_BillingDisabled_Rejected(t *testing.T) {
+	_, activated := setup(t, "")
+	env.Config.Stripe.SecretKey = ""
+
+	Expect(post(legacyCheckoutCompleted())).Equals(http.StatusNotFound)
+	Expect(*activated).HasLen(0)
 }
 
 func TestStripe_IncompleteSubscriptionPaidLater_ActivatesTenant(t *testing.T) {
