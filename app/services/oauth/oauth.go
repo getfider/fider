@@ -2,6 +2,8 @@ package oauth
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 
@@ -284,6 +286,10 @@ func getOAuthAuthorizationURL(ctx context.Context, q *query.GetOAuthAuthorizatio
 	}
 
 	parameters.Add("state", state)
+	if isCustomOAuthProvider(q.Provider) {
+		parameters.Add("code_challenge", oauth2.S256ChallengeFromVerifier(pkceVerifier(state)))
+		parameters.Add("code_challenge_method", "S256")
+	}
 
 	authURL.RawQuery = parameters.Encode()
 	q.Result = authURL.String()
@@ -300,7 +306,7 @@ func getOAuthProfile(ctx context.Context, q *query.GetOAuthProfile) error {
 		return errors.New("Provider %s is disabled", q.Provider)
 	}
 
-	rawProfile := &query.GetOAuthRawProfile{Provider: q.Provider, Code: q.Code}
+	rawProfile := &query.GetOAuthRawProfile{Provider: q.Provider, Code: q.Code, State: q.State}
 	err = bus.Dispatch(ctx, rawProfile)
 	if err != nil {
 		return err
@@ -339,7 +345,11 @@ func getOAuthRawProfile(ctx context.Context, q *query.GetOAuthRawProfile) error 
 	}).Exchange
 
 	guard := requiresSSRFGuard(q.Provider, config)
-	oauthToken, err := exchange(tokenExchangeContext(ctx, guard), q.Code)
+	var exchangeOptions []oauth2.AuthCodeOption
+	if isCustomOAuthProvider(q.Provider) && q.State != "" {
+		exchangeOptions = append(exchangeOptions, oauth2.VerifierOption(pkceVerifier(q.State)))
+	}
+	oauthToken, err := exchange(tokenExchangeContext(ctx, guard), q.Code, exchangeOptions...)
 	if err != nil {
 		return err
 	}
@@ -505,6 +515,16 @@ func listAllOAuthProviders(ctx context.Context, q *query.ListAllOAuthProviders) 
 
 	q.Result = list
 	return nil
+}
+
+// pkceVerifier derives the PKCE code_verifier (RFC 7636) of one sign-in from its signed state: HMAC-SHA256 under the
+// server's JWT secret, base64url without padding (43 characters). Nothing is stored: the callback recomputes it from the
+// state the provider hands back, and only the server can compute it. Sent to custom providers only, some of which (e.g.
+// Supabase Auth's OAuth 2.1 server) require PKCE.
+func pkceVerifier(state string) string {
+	mac := hmac.New(sha256.New, []byte(env.Config.JWTSecret))
+	mac.Write([]byte("fider-pkce:" + state))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
 // isCustomOAuthProvider reports whether provider is a tenant-defined (custom)

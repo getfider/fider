@@ -15,3 +15,6 @@ func SetSystemProviderStatus(t *testing.T, provider string, status int) {
 	}
 	t.Fatalf("unknown system provider %s", provider)
 }
+
+// PKCEVerifier exposes the PKCE verifier derivation to the tests.
+var PKCEVerifier = pkceVerifier
