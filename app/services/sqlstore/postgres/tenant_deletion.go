@@ -121,6 +121,7 @@ var tenantScopedTables = []string{
 	"post_votes",
 	"post_tags",
 	"comments",
+	"post_words",
 	"posts",
 	"tags",
 	"email_verifications",

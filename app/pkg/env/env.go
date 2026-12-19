@@ -156,8 +156,9 @@ type config struct {
 	Webhook struct {
 		DisableOnFailure bool `env:"WEBHOOK_DISABLE_ON_FAILURE,default=true"`
 	}
-	GoogleAnalytics  string `env:"GOOGLE_ANALYTICS"`
-	SearchNoiseWords string `env:"SEARCH_NOISE_WORDS,default=add|support|for|implement|create|make|allow|enable|provide|some|also|include|very|make|and|for|to|a|able|function|feature|app"`
+	GoogleAnalytics  string        `env:"GOOGLE_ANALYTICS"`
+	SearchNoiseWords string        `env:"SEARCH_NOISE_WORDS,default=add|support|for|implement|create|make|allow|enable|provide|some|also|include|very|make|and|for|to|a|able|function|feature|app"`
+	SearchTimeout    time.Duration `env:"SEARCH_TIMEOUT,default=5s,strict"`
 }
 
 // Config is a strongly typed reference to all configuration parsed from Environment Variables
