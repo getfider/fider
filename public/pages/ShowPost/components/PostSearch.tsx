@@ -19,20 +19,21 @@ export const PostSearch = (props: PostSearchProps) => {
 
   useEffect(() => {
     if (!query) {
+      setPosts([])
       return
     }
 
+    let isLatest = true
     const timer = setTimeout(() => {
       actions.searchPosts({ query, limit: 6 }).then((res) => {
-        if (res.ok) {
-          const filteredPosts =
-            props.exclude && props.exclude.length > 0 ? res.data.filter((i) => props.exclude && props.exclude.indexOf(i.number) === -1) : res.data
-          setPosts(filteredPosts)
+        if (res.ok && isLatest) {
+          setPosts(res.data.filter((post) => !props.exclude?.includes(post.number)))
         }
       })
     }, 500)
 
     return () => {
+      isLatest = false
       clearTimeout(timer)
     }
   }, [query])

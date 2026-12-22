@@ -18,7 +18,6 @@ import { PostDetails } from "@fider/components/PostDetails"
 export interface HomePageProps {
   posts: Post[]
   tags: Tag[]
-  searchNoiseWords: string[]
   countPerStatus: { [key: string]: number }
 }
 

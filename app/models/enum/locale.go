@@ -279,16 +279,6 @@ func GetLocaleByLinguaLanguage(lang lingua.Language) (Locale, bool) {
 	return Locale{}, false
 }
 
-// MapLocaleToTSConfig maps a locale code to a PostgreSQL text search configuration
-// Returns "simple" if the locale is not found or doesn't have native Postgres support
-func MapLocaleToTSConfig(code string) string {
-	locale, found := GetLocaleByCode(code)
-	if !found {
-		return "simple"
-	}
-	return locale.PostgresConfig
-}
-
 // GetLocaleCodes returns all locale codes
 func GetLocaleCodes() []string {
 	codes := make([]string, len(AllLocales))

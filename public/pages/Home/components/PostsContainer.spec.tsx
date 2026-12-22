@@ -86,4 +86,39 @@ describe("<PostsContainer />", () => {
     expect(http.get).not.toHaveBeenCalled()
     expect(window.location.href).toBe(originalTagURL)
   })
+
+  test("ignores the answer for an old query", async () => {
+    const answers: Array<(result: any) => void> = []
+    jest.spyOn(http, "get").mockImplementation(() => new Promise<any>((resolve) => answers.push(resolve)))
+    renderPosts()
+
+    const search = async (value: string) => {
+      fireEvent.change(screen.getByPlaceholderText("Search"), { target: { value } })
+      await act(async () => {
+        jest.advanceTimersByTime(500)
+      })
+    }
+    await search("dark")
+    await search("dark mode")
+    expect(answers).toHaveLength(2)
+
+    await act(async () => answers[0]({ ok: true, data: [{ ...post, title: "Old result" }] }))
+    expect(screen.queryByText("Old result")).toBeNull()
+    await act(async () => answers[1]({ ok: true, data: [{ ...post, title: "New result" }] }))
+    expect(screen.queryByText("New result")).not.toBeNull()
+  })
+
+  test("stops loading when the search fails", async () => {
+    jest.spyOn(http, "get").mockResolvedValue({ ok: false, data: [] })
+    const { container } = renderPosts()
+
+    fireEvent.change(screen.getByPlaceholderText("Search"), { target: { value: "dark" } })
+    await act(async () => {
+      jest.advanceTimersByTime(500)
+    })
+    await act(async () => {
+      jest.advanceTimersByTime(500)
+    })
+    expect(container.querySelector(".c-loader")).toBeNull()
+  })
 })
