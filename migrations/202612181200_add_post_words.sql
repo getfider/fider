@@ -6,11 +6,25 @@ CREATE TABLE post_words (
     uses INT NOT NULL
 );
 
--- One form for each word: no accents, no Arabic vowel marks, 1 letter for the Persian and Arabic variants, Hiragana for Katakana.
+-- One form for each word, thus 2 ways to write the same word find the same posts.
+-- In each block, letter 1 of the first list becomes letter 1 of the second list, and so on. A letter without a partner goes away.
 CREATE FUNCTION search_plain(word TEXT) RETURNS TEXT AS $$
-    SELECT translate(lower(unaccent(normalize(word, NFKC))),
-        'يىكأإآٱةؤئςァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロヮワヰヱヲンヴヵヶ' || U&'\064B\064C\064D\064E\064F\0650\0651\0652\0653\0654\0655\0670\0640',
-        'ییکااااهویσぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖ')
+    SELECT translate(translate(translate(translate(translate(lower(unaccent(normalize(word, NFKC))),
+        -- Arabic and Persian letters
+        'يىكأإآٱةؤئ',
+        'ییکااااهوی'),
+        -- Arabic and Persian digits
+        '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹',
+        '01234567890123456789'),
+        -- Arabic vowel marks and the line that makes a word longer
+        U&'\064B\064C\064D\064E\064F\0650\0651\0652\0653\0654\0655\0670\0640',
+        ''),
+        -- Greek: the last letter of a word
+        'ς',
+        'σ'),
+        -- Japanese: Katakana to Hiragana
+        'ァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロヮワヰヱヲンヴヵヶ',
+        'ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖ')
 $$ LANGUAGE sql STABLE;
 
 -- Status 6 is a deleted post. levenshtein_less_equal fails for words with more than 255 letters.

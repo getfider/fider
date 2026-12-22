@@ -473,6 +473,31 @@ func TestPostStorage_SearchPosts_LetterVariants(t *testing.T) {
 	Expect(searchSlugs(demoTenantCtx, "かれんだー")).Equals([]string{"post-2"})
 	Expect(searchSlugs(demoTenantCtx, "忘记密码")).Equals([]string{"post-3"})
 	Expect(searchSlugs(demoTenantCtx, "删除账户")).HasLen(0)
+
+	insertSearchPost(4, "گزارش ۱۴۰۳", "x", "simple", 1, 1)
+	Expect(searchSlugs(demoTenantCtx, "1403")).Equals([]string{"post-4"})
+}
+
+func TestSearchPlain(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	for word, expected := range map[string]string{
+		"Übersicht":  "ubersicht",
+		"Straße":     "strasse",
+		"كأإآٱةؤئيى": "کااااهوییی",
+		"٠١٢٣٤٥٦٧٨٩": "0123456789",
+		"۰۱۲۳۴۵۶۷۸۹": "0123456789",
+		"مُدَرِّسـة": "مدرسه",
+		"Οδός":       "οδοσ",
+		"ｶﾚﾝﾀﾞｰ":     "かれんだー",
+		"ァアヲンヴヵヶ":    "ぁあをんゔゕゖ",
+		"予約機能":       "予約機能",
+	} {
+		var plain string
+		Expect(trx.Scalar(&plain, "SELECT search_plain($1)", word)).IsNil()
+		Expect(plain).Equals(expected)
+	}
 }
 
 func TestPostStorage_SearchPosts_WordWithDot(t *testing.T) {
