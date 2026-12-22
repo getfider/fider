@@ -1,60 +1,70 @@
+-- "uses" is the number of visible posts that have the word. At 0, the row goes away.
 CREATE TABLE post_words (
-    tenant_id INT NOT NULL REFERENCES tenants(id),
+    tenant_id INT NOT NULL,
     word TEXT NOT NULL,
     plain TEXT NOT NULL,
-    PRIMARY KEY (tenant_id, word)
+    uses INT NOT NULL
 );
+
+-- One form for each word: no accents, no Arabic vowel marks, 1 letter for the Persian and Arabic variants, Hiragana for Katakana.
+CREATE FUNCTION search_plain(word TEXT) RETURNS TEXT AS $$
+    SELECT translate(lower(unaccent(normalize(word, NFKC))),
+        'يىكأإآٱةؤئςァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロヮワヰヱヲンヴヵヶ' || U&'\064B\064C\064D\064E\064F\0650\0651\0652\0653\0654\0655\0670\0640',
+        'ییکااااهویσぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖ')
+$$ LANGUAGE sql STABLE;
 
 -- Status 6 is a deleted post. levenshtein_less_equal fails for words with more than 255 letters.
 CREATE FUNCTION visible_post_words(p posts) RETURNS SETOF post_words AS $$
-    SELECT p.tenant_id, w.word, lower(unaccent(w.word))
+    SELECT p.tenant_id, w.word, search_plain(w.word), 1
     FROM unnest(tsvector_to_array(p.search)) AS w(word)
     WHERE p.is_approved AND p.status <> 6 AND length(w.word) <= 255
 $$ LANGUAGE sql STABLE;
 
 -- post_words must contain only the words of the visible posts (approved and not deleted). Thus, a deleted post leaves no words (for example an e-mail address).
 -- A change that does not change the words of a visible post does nothing and gets no lock.
-CREATE FUNCTION sync_post_words() RETURNS trigger AS $$
+CREATE FUNCTION sync_post_words() RETURNS trigger SET search_path FROM CURRENT AS $$
 DECLARE
-    added post_words[];
-    removed post_words[];
+    changes post_words[];
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        added := ARRAY(SELECT DISTINCT w FROM new_posts p, visible_post_words(p) AS w);
-    ELSIF TG_OP = 'DELETE' THEN
-        removed := ARRAY(SELECT DISTINCT w FROM old_posts p, visible_post_words(p) AS w);
-    ELSE
-        added := ARRAY(
-            SELECT w FROM new_posts p, visible_post_words(p) AS w
-            EXCEPT
-            SELECT w FROM old_posts p, visible_post_words(p) AS w
+        changes := ARRAY(
+            SELECT ROW(w.tenant_id, w.word, w.plain, COUNT(*))::post_words FROM new_posts p, visible_post_words(p) AS w
+            GROUP BY w.tenant_id, w.word, w.plain
         );
-        removed := ARRAY(
-            SELECT w FROM old_posts p, visible_post_words(p) AS w
-            EXCEPT
-            SELECT w FROM new_posts p, visible_post_words(p) AS w
+    ELSIF TG_OP = 'DELETE' THEN
+        changes := ARRAY(
+            SELECT ROW(w.tenant_id, w.word, w.plain, -COUNT(*))::post_words FROM old_posts p, visible_post_words(p) AS w
+            GROUP BY w.tenant_id, w.word, w.plain
+        );
+    ELSE
+        changes := ARRAY(
+            SELECT ROW(tenant_id, word, plain, SUM(n))::post_words FROM (
+                SELECT w.*, 1 AS n FROM new_posts p, visible_post_words(p) AS w
+                UNION ALL
+                SELECT w.*, -1 FROM old_posts p, visible_post_words(p) AS w
+            ) AS t
+            GROUP BY tenant_id, word, plain
+            HAVING SUM(n) <> 0
         );
     END IF;
 
     -- Only 1 writer for each tenant can change the words at the same time. The other writers wait until it commits.
-    -- Without the lock, a writer can remove a word that a new post of a different writer has.
-    -- The lock must be a separate statement. Only then, the next statements see the posts of the writers before.
-    -- The sort gives all writers the same lock sequence, thus 2 writers cannot wait for each other (deadlock).
+    -- Without the lock, 2 writers that change the same words in a different sequence can wait for each other (deadlock).
+    -- The sort gives the same sequence for the tenants too.
     PERFORM pg_advisory_xact_lock('post_words'::regclass::int, t.tenant_id)
-    FROM (SELECT DISTINCT tenant_id FROM unnest(added || removed) ORDER BY 1) AS t;
+    FROM (SELECT DISTINCT tenant_id FROM unnest(changes) ORDER BY 1) AS t;
 
     INSERT INTO post_words
-    SELECT * FROM unnest(added)
-    ON CONFLICT DO NOTHING;
+    SELECT * FROM unnest(changes) WHERE uses > 0
+    ON CONFLICT (tenant_id, word) DO UPDATE SET uses = post_words.uses + excluded.uses;
 
-    -- The quotes make the text search read the word as one word, as searchTerm in post.go does.
     DELETE FROM post_words v
-    USING unnest(removed) AS r
-    WHERE v.tenant_id = r.tenant_id AND v.word = r.word AND NOT EXISTS (
-        SELECT FROM posts p
-        WHERE p.tenant_id = r.tenant_id AND p.is_approved AND p.status <> 6
-            AND p.search @@ ('''' || replace(replace(r.word, '\', '\\'), '''', '''''') || '''')::tsquery
-    );
+    USING unnest(changes) AS c
+    WHERE v.tenant_id = c.tenant_id AND v.word = c.word AND v.uses + c.uses <= 0;
+
+    UPDATE post_words v SET uses = v.uses + c.uses
+    FROM unnest(changes) AS c
+    WHERE v.tenant_id = c.tenant_id AND v.word = c.word AND c.uses < 0;
 
     RETURN NULL;
 END;
@@ -76,7 +86,16 @@ REFERENCING OLD TABLE AS old_posts
 FOR EACH STATEMENT EXECUTE FUNCTION sync_post_words();
 
 INSERT INTO post_words
-SELECT DISTINCT w.* FROM posts p, visible_post_words(p) AS w;
+SELECT tenant_id, word, search_plain(word), uses FROM (
+    SELECT p.tenant_id, w.word, COUNT(*) AS uses
+    FROM posts p, unnest(tsvector_to_array(p.search)) AS w(word)
+    WHERE p.is_approved AND p.status <> 6 AND length(w.word) <= 255
+    GROUP BY p.tenant_id, w.word
+) AS words;
+
+ALTER TABLE post_words
+    ADD PRIMARY KEY (tenant_id, word),
+    ADD FOREIGN KEY (tenant_id) REFERENCES tenants(id);
 
 CREATE INDEX post_words_plain_trgm ON post_words USING GIN (plain gin_trgm_ops);
 

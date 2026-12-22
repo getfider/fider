@@ -91,6 +91,7 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
   }
 
   private timer?: number
+  private latestSearch = 0
   private async searchPosts(
     query: string,
     view: string,
@@ -103,6 +104,7 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
     reset: boolean
   ) {
     window.clearTimeout(this.timer)
+    const search = ++this.latestSearch
     this.setState({ posts: reset ? undefined : this.state.posts, loading: true })
     this.timer = window.setTimeout(() => {
       // Check if "pending" is in the statuses
@@ -116,8 +118,8 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
       }
 
       actions.searchPosts({ query, view: view, limit, tags, statuses: actualStatuses, myVotes, myPosts, noTags, moderation }).then((response) => {
-        if (response.ok && this.state.loading) {
-          this.setState({ loading: false, posts: response.data })
+        if (search === this.latestSearch) {
+          this.setState({ loading: false, posts: response.ok ? response.data : this.state.posts })
         }
       })
     }, 500)

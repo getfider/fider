@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,7 +36,8 @@ var (
 														ON tags.ID = post_tags.TAG_ID
 														AND tags.tenant_id = post_tags.tenant_id
 														WHERE post_tags.tenant_id = $1
-														%s
+														%[1]s
+														%[4]s
 														GROUP BY post_id
 													),
 													agg_comments AS (
@@ -49,6 +51,7 @@ var (
 															AND posts.tenant_id = comments.tenant_id
 															WHERE posts.tenant_id = $1
 															AND comments.deleted_at IS NULL
+															%[4]s
 															GROUP BY post_id
 													),
 													agg_votes AS (
@@ -61,6 +64,7 @@ var (
 															ON posts.id = post_votes.post_id
 															AND posts.tenant_id = post_votes.tenant_id
 															WHERE posts.tenant_id = $1
+															%[4]s
 															GROUP BY post_id
 													)
 													SELECT p.id,
@@ -69,8 +73,6 @@ var (
 																p.slug,
 																p.description,
 																p.created_at,
-																p.search,
-																p.language,
 																COALESCE(agg_s.all, 0) as votes_count,
 																COALESCE(agg_c.all, 0) as comments_count,
 																COALESCE(agg_s.recent, 0) AS recent_votes_count,
@@ -97,7 +99,7 @@ var (
 																d.slug AS original_slug,
 																d.status AS original_status,
 																COALESCE(agg_t.tags, ARRAY[]::text[]) AS tags,
-																COALESCE(%s, false) AS has_voted,
+																COALESCE(%[2]s, false) AS has_voted,
 																p.is_approved
 													FROM posts p
 													INNER JOIN users u
@@ -115,7 +117,7 @@ var (
 													ON agg_s.post_id = p.id
 													LEFT JOIN agg_tags agg_t
 													ON agg_t.post_id = p.id
-													WHERE p.status != ` + strconv.Itoa(int(enum.PostDeleted)) + ` AND %s`
+													WHERE p.status != ` + strconv.Itoa(int(enum.PostDeleted)) + ` AND %[3]s`
 )
 
 func postIsReferenced(ctx context.Context, q *query.PostIsReferenced) error {
@@ -346,28 +348,10 @@ func getPostByNumber(ctx context.Context, q *query.GetPostByNumber) error {
 	})
 }
 
-func preprocessSearchQuery(query string) string {
-	// Common noise words that don't add search value
-
+// withoutNoiseWords keeps the words with 1 or 2 letters. They only change the order, and without "to" the word "To-Do" is broken.
+func withoutNoiseWords(words []string) []string {
 	noiseWords := env.SearchNoiseWords()
-
-	words := strings.Fields(strings.ToLower(query))
-	var filteredWords []string
-
-	for _, word := range words {
-		isNoise := false
-		for _, noise := range noiseWords {
-			if word == noise {
-				isNoise = true
-				break
-			}
-		}
-		if !isNoise && len(word) > 2 { // Also filter very short words
-			filteredWords = append(filteredWords, word)
-		}
-	}
-
-	return strings.Join(filteredWords, " ")
+	return slices.DeleteFunc(words, func(word string) bool { return len(word) > 2 && slices.Contains(noiseWords, word) })
 }
 
 var searchVisiblePosts = "p.tenant_id = $1 AND p.status = ANY($2) AND p.status != " + strconv.Itoa(int(enum.PostDeleted))
@@ -378,47 +362,59 @@ const searchTerm = `'''' || replace(replace(term, '\', '\\'), '''', '''''') || '
 // searchRanking finds and sorts the posts for the search words ($3).
 //   - A main word has 3 or more letters (or is CJK) and is not a stop word. A post must have 1 main word.
 //     The letters are counted after the accents go away. Thus, 1 letter with many accents is not a main word.
-//     Short words and stop words only change the order. When there is no main word, each word must be the full word.
-//     When no post has the full word, the word also finds the words that start with it ("k8" finds "k8s").
+//     Short words and stop words only change the order. When there is no main word, the posts with the full word come first.
+//     After them come the posts with a word that starts with it ("k8" finds "k8s", "nach" finds "nachrichten").
 //     A word with 1 letter does not, because almost each post has a word that starts with it ("c++" becomes "c").
 //   - post_words contains each word of the approved posts. A main word also finds the words that contain it ("plan" finds "stundenplan").
 //     A number next to a main word also finds a longer number ("11" finds "25.11.06"). Only 300 words for each search word, because more words make the search slow.
 //   - A main word gets a typing-error match only when no visible post has the word. Thus, one post with "calender" stops this match for "calender".
 //     Only the first 3 of these words get this match, because it reads all words of post_words.
 //     2 letters in the wrong order are 2 changes, but they count as 1 ("exprot" finds "export").
-//   - tally_keys is a key list, not a join. With a join, Postgres can compare each post with each match, and that is very slow.
-//     The search reads it with a subquery. Thus, Postgres reads the key list only one time, not one time for each post.
+//   - The language of a post can be wrong. Thus, the search also uses the word forms of the tenant language on each post, but ranks these matches lower.
+//   - Chinese, Japanese and Korean have no spaces between words, thus a word can be a full sentence, and 300 words are only 300 posts. When a search word has that many, the search looks in the full text.
+//     When no post has the word, a post matches if it has half of the letter pairs of the word.
+//   - The result is only the post IDs in the correct sequence. Postgres expects 1 match, but there can be thousands.
+//     With a join to the votes or comments here, Postgres then compares each match with each post, and that is very slow.
+//     Thus, the last steps get the data of a post with a subquery by ID, and a second statement gets the votes, comments and tags.
+//   - The index for word parts needs 3 letters. With less, Postgres reads the full index, with the words of all tenants. Thus, short words read only the words of the tenant.
 //   - The sort counts the main words first. Thus, a post with "sie" and "wird" does not come before a post with the important words of a sentence.
 //   - The sort has 3 steps. Thus, Postgres does the slow steps (title check, ts_rank_cd) only for the top posts.
+//   - When the search text has a special character ("c#", "v2.0.1"), the posts that contain the text as typed ($7) come first. Without this, "c#" and "c++" are the same search.
+//     This is a part of main_score. As a separate sort key, it stops the sort in steps, and the search is much slower.
+//   - The post with the same title as the search text comes before the posts that only have the same words.
 //   - When 2 posts are equal, the old post comes first. Thus, a user sees the first post of a topic before its duplicates.
 const searchRanking = `
-	WITH search_words AS MATERIALIZED (
-		SELECT ord::int, word, lower(unaccent(word)) AS plain, (cjk OR length(lower(unaccent(word))) >= 3) AND numnode(to_tsquery($6::regconfig, word)) > 0 AS main
-		FROM unnest($3::text[], $4::bool[]) WITH ORDINALITY AS u(word, cjk, ord)
-	), words AS MATERIALIZED (
-		SELECT *, main OR EXISTS (SELECT FROM search_words s WHERE s.main) AS prefix FROM search_words
-	), word_queries AS MATERIALIZED (
-		SELECT ord, word || CASE WHEN prefix THEN ':*' ELSE '' END AS query FROM words
-	), rank_query AS (
-		SELECT string_agg(query, ' | ') AS q FROM word_queries
-	), stemmed AS MATERIALIZED (
-		SELECT wq.ord, config, to_tsquery(config::regconfig, wq.query) AS q, to_tsquery('simple', wq.query) AS simple_q
-		FROM word_queries wq, unnest($5::text[]) AS config
+	WITH words AS MATERIALIZED (
+		SELECT ord, word, cjk, plain, main, has_main, word || CASE WHEN has_main THEN ':*' ELSE '' END AS query
+		FROM (
+			SELECT ord, word, cjk, plain, main, bool_or(main) OVER () AS has_main
+			FROM unnest($3::text[], $4::bool[]) WITH ORDINALITY AS u(word, cjk, ord)
+			CROSS JOIN LATERAL (SELECT search_plain(word) AS plain) AS p
+			CROSS JOIN LATERAL (SELECT (cjk OR length(plain) >= 3) AND numnode(to_tsquery($6::regconfig, word)) > 0 AS main) AS m
+		) AS w
 	), infix_terms AS MATERIALIZED (
 		SELECT ord, term, as_word FROM (
 			SELECT w.ord, v.word AS term, starts_with(v.plain, w.plain) AS as_word,
 				row_number() OVER (PARTITION BY w.ord ORDER BY starts_with(v.plain, w.plain) DESC, length(v.word), v.word) AS n
 			FROM words w
-			JOIN post_words v ON v.tenant_id = $1 AND v.plain LIKE '%%' || w.plain || '%%'
-			WHERE (w.main OR (w.prefix AND w.word ~ '^[0-9]+$')) AND NOT starts_with(v.word, w.word)
+			CROSS JOIN LATERAL (
+				SELECT * FROM post_words WHERE tenant_id = $1 AND length(w.plain) >= 3 AND plain LIKE '%%' || w.plain || '%%'
+				UNION ALL
+				SELECT * FROM post_words WHERE tenant_id = $1 AND length(w.plain) < 3 AND strpos(plain, w.plain) > 0
+			) AS v
+			WHERE (w.main OR (w.has_main AND w.word ~ '^[0-9]+$')) AND NOT starts_with(v.word, w.word)
 		) AS t
 		WHERE n <= 300
 	), direct_arms AS MATERIALIZED (
-		SELECT ord, NULL::text[] AS languages, true AS as_word, to_tsquery('simple', query) AS q FROM word_queries
+		SELECT ord, NULL::text[] AS languages, true AS as_word, to_tsquery('simple', query) AS q FROM words
 		UNION ALL
-		SELECT ord, array_agg(config), true, q FROM stemmed
-		WHERE numnode(q) > 0 AND q <> simple_q
+		SELECT ord, array_agg(config), true, q
+		FROM words, unnest($5::text[]) AS config, LATERAL (SELECT to_tsquery(config::regconfig, query) AS q) AS stem
+		WHERE q <> to_tsquery('simple', query)
 		GROUP BY ord, q
+		UNION ALL
+		SELECT ord, NULL, false, to_tsquery($6::regconfig, query) FROM words
+		WHERE to_tsquery($6::regconfig, query) <> to_tsquery('simple', query)
 		UNION ALL
 		SELECT ord, NULL, as_word, string_agg(` + searchTerm + `, ' | ')::tsquery FROM infix_terms
 		GROUP BY ord, as_word
@@ -429,15 +425,21 @@ const searchRanking = `
 			WHERE %[1]s AND p.search @@ a.q AND (a.languages IS NULL OR p.language = ANY(a.languages))
 		) AS p
 		WHERE numnode(a.q) > 0
+		UNION ALL
+		SELECT w.ord, p.id, 0, false
+		FROM words w CROSS JOIN LATERAL (
+			SELECT p.id FROM posts p WHERE %[1]s AND (p.title ILIKE '%%' || w.word || '%%' OR p.description ILIKE '%%' || w.word || '%%')
+		) AS p
+		WHERE w.cjk AND (SELECT COUNT(*) FROM infix_terms i WHERE i.ord = w.ord) = 300
 	), start_hits AS MATERIALIZED (
-		SELECT w.ord, p.id, 0 AS distance, true AS as_word
+		SELECT w.ord, p.id, EXISTS (SELECT FROM direct_hits h WHERE h.ord = w.ord)::int AS distance, true AS as_word
 		FROM words w CROSS JOIN LATERAL (
 			SELECT p.id FROM posts p WHERE %[1]s AND p.search @@ to_tsquery('simple', w.word || ':*')
 		) AS p
-		WHERE NOT w.prefix AND length(w.plain) >= 2 AND NOT EXISTS (SELECT FROM direct_hits h WHERE h.ord = w.ord)
+		WHERE NOT w.has_main AND length(w.plain) >= 2
 	), unknown_words AS MATERIALIZED (
 		SELECT * FROM words w
-		WHERE w.main AND length(w.plain) BETWEEN 4 AND 255 AND NOT EXISTS (SELECT FROM direct_hits h WHERE h.ord = w.ord)
+		WHERE w.main AND length(w.plain) BETWEEN CASE WHEN w.cjk THEN 3 ELSE 4 END AND 255 AND NOT EXISTS (SELECT FROM direct_hits h WHERE h.ord = w.ord)
 		ORDER BY ord
 		LIMIT 3
 	), typo_terms AS MATERIALIZED (
@@ -454,14 +456,22 @@ const searchRanking = `
 				END AS distance
 			) AS d
 			WHERE d.distance <= LEAST(length(w.plain) / 4, 2)
+			UNION ALL
+			SELECT w.ord, v.word, 3, row_number() OVER (PARTITION BY w.ord ORDER BY pairs.found DESC, length(v.word), v.word)
+			FROM unknown_words w
+			JOIN post_words v ON v.tenant_id = $1
+			CROSS JOIN LATERAL (
+				SELECT COUNT(*) AS found FROM generate_series(1, LEAST(length(w.plain) - 1, 30)) AS i WHERE strpos(v.plain, substr(w.plain, i, 2)) > 0
+			) AS pairs
+			WHERE w.cjk AND pairs.found * 2 >= LEAST(length(w.plain) - 1, 30)
 		) AS t
 		WHERE n <= 30
-	), typo_arms AS MATERIALIZED (
-		SELECT ord, distance, string_agg(` + searchTerm + `, ' | ')::tsquery AS q FROM typo_terms
-		GROUP BY ord, distance
 	), typo_hits AS MATERIALIZED (
 		SELECT a.ord, p.id, a.distance, false AS as_word
-		FROM typo_arms a CROSS JOIN LATERAL (
+		FROM (
+			SELECT ord, distance, string_agg(` + searchTerm + `, ' | ')::tsquery AS q FROM typo_terms
+			GROUP BY ord, distance
+		) AS a CROSS JOIN LATERAL (
 			SELECT p.id FROM posts p WHERE %[1]s AND p.search @@ a.q
 		) AS p
 	), tally AS MATERIALIZED (
@@ -473,30 +483,37 @@ const searchRanking = `
 		) AS per_word
 		JOIN words USING (ord)
 		GROUP BY id
-		HAVING bool_or(words.main) OR NOT EXISTS (SELECT FROM words WHERE main)
-	), tally_keys AS MATERIALIZED (
-		SELECT jsonb_object_agg(id, jsonb_build_array(found, distance, found_as_word, found_main)) AS keys FROM tally
+		HAVING bool_or(words.main) OR NOT bool_or(words.has_main)
 	)
-	SELECT (ranked.post).* FROM (
-		SELECT top.*, (SELECT COUNT(*) FROM words w WHERE strpos(lower(unaccent((top.post).title)), w.plain) > 0) AS found_in_title
+	SELECT ARRAY(SELECT id FROM (
+		SELECT top.*,
+			(SELECT CASE WHEN rtrim(plain, ' .,;:!?') = (SELECT search_plain($7)) THEN 1000 ELSE 0 END + (SELECT COUNT(*) FROM words w WHERE strpos(p.plain, w.plain) > 0)
+				FROM (SELECT search_plain(title) AS plain FROM posts WHERE id = top.id OFFSET 0) AS p) AS title_score
 		FROM (
-			SELECT q AS post, (t.key->>0)::int AS found, (t.key->>1)::int AS distance, (t.key->>2)::int AS found_as_word, (t.key->>3)::int AS found_main
-			FROM (%[2]s) AS q, LATERAL (SELECT (SELECT keys FROM tally_keys)->q.id::text AS key) AS t
-			WHERE 1 = 1 %[3]s
-			ORDER BY found_main DESC, found DESC, distance, found_as_word DESC
+			SELECT id, found, distance, found_as_word, found_main + CASE WHEN $8 THEN (
+				SELECT CASE WHEN strpos(lower(title), lower($7)) > 0 THEN 2000 WHEN strpos(lower(description), lower($7)) > 0 THEN 1000 ELSE 0 END
+				FROM posts WHERE id = t.id
+			) ELSE 0 END AS main_score
+			FROM tally t WHERE true %[2]s
+			ORDER BY main_score DESC, found DESC, distance, found_as_word DESC
 		) AS top
-		ORDER BY top.found_main DESC, top.found DESC, top.distance, top.found_as_word DESC, found_in_title DESC
-	) AS ranked, rank_query
-	ORDER BY ranked.found_main DESC, ranked.found DESC, ranked.distance, ranked.found_as_word DESC, ranked.found_in_title DESC,
-		ts_rank_cd((ranked.post).search, to_tsquery(map_language_to_tsvector((ranked.post).language), rank_query.q)) +
-		ts_rank_cd((ranked.post).search, to_tsquery('simple', rank_query.q)) DESC, (ranked.post).id
-	LIMIT %[4]s`
+		ORDER BY main_score DESC, found DESC, distance, found_as_word DESC, title_score DESC
+	) AS ranked
+	ORDER BY main_score DESC, found DESC, distance, found_as_word DESC, title_score DESC,
+		(SELECT ts_rank_cd(p.search, to_tsquery(map_language_to_tsvector(p.language), q)) + ts_rank_cd(p.search, to_tsquery('simple', q)) FROM posts p, (SELECT string_agg(query, ' | ') AS q FROM words) AS rank_query WHERE p.id = ranked.id) DESC, id
+	LIMIT %[3]s)`
 
-// Postgres sends a notice for each post when a search word is a stop word. This stops these notices.
-const searchQuiet = "SET LOCAL client_min_messages = warning"
-
-// The search has many small steps. For a large tenant, Postgres can compile them first, and that makes each search almost 1 second slower.
-const searchNoCompile = "SET LOCAL jit = off"
+// searchFilter applies the filters before the LIMIT. If not, a page can have too few posts.
+const searchFilter = `AND (
+	SELECT true FROM (
+		SELECT p.user_id, COALESCE(%[2]s, false) AS has_voted, ARRAY(
+			SELECT tags.slug::text FROM post_tags
+			INNER JOIN tags ON tags.id = post_tags.tag_id AND tags.tenant_id = post_tags.tenant_id
+			WHERE post_tags.tenant_id = $1 AND post_tags.post_id = p.id %[1]s
+		) AS tags
+		FROM posts p WHERE p.id = t.id
+	) AS q WHERE true %[3]s
+)`
 
 func searchConfigs() []string {
 	seen := map[string]bool{"simple": true}
@@ -517,150 +534,145 @@ func tenantSearchConfig(tenant *entity.Tenant) string {
 	return "simple"
 }
 
-// A search with many common words can be slow, and all visitors can start it. Thus, Postgres stops a search that is too slow.
-// The time limit goes away after the search, or it also stops the next statements of the same request.
-const searchTimeout = "SET LOCAL statement_timeout = %d"
+// searchSettings apply only to this search.
+//   - Postgres sends a notice for each post when a search word is a stop word. The first line stops these notices.
+//   - The search has many small steps. For a large tenant, Postgres can compile them first (jit), and that makes each search almost 1 second slower.
+//   - A search with many common words can be slow, and all visitors can start it. Thus, Postgres stops a search that is too slow.
+const searchSettings = `
+	SET LOCAL client_min_messages = warning;
+	SET LOCAL jit = off;
+	SET LOCAL statement_timeout = %d`
+
+// Without this, the time limit also stops the next statements of the same request.
 const searchNoTimeout = "SET LOCAL statement_timeout = DEFAULT"
 
-func selectPostsByWords(ctx context.Context, trx *dbx.Trx, posts *[]*dbEntities.Post, tenant *entity.Tenant, user *entity.User, statuses []enum.PostStatus, tsQuery, moderationFilter, condition, limit string, extraParams ...any) error {
-	if _, err := trx.Execute(searchQuiet); err != nil {
-		return err
-	}
-	if _, err := trx.Execute(searchNoCompile); err != nil {
-		return err
-	}
-	if _, err := trx.Execute(fmt.Sprintf(searchTimeout, env.Config.SearchTimeout.Milliseconds())); err != nil {
-		return err
+func selectPostsByWords(ctx context.Context, trx *dbx.Trx, tenant *entity.Tenant, user *entity.User, statuses []enum.PostStatus, text string, words []string, moderationFilter, condition, limit string, extraParams ...any) ([]*dbEntities.Post, error) {
+	if _, err := trx.Execute(fmt.Sprintf(searchSettings, env.Config.SearchTimeout.Milliseconds())); err != nil {
+		return nil, err
 	}
 
-	words, cjk := searchWords(tsQuery)
+	typed := typedText(text)
 	params := append([]any{
 		tenant.ID,
 		pq.Array(statuses),
 		pq.Array(words),
-		pq.Array(cjk),
+		pq.Array(cjkWords(words)),
 		pq.Array(searchConfigs()),
 		tenantSearchConfig(tenant),
+		typed,
+		notTextRunes.MatchString(typed),
 	}, extraParams...)
 
-	innerQuery := buildPostQuery(user, "p.tenant_id = $1 AND p.status = ANY($2) AND p.id IN (SELECT id FROM tally)", moderationFilter)
-	visible := searchVisiblePosts + postApprovalFilter(user, moderationFilter)
-	sql := fmt.Sprintf(searchRanking, visible, innerQuery, condition, limit)
-	if err := trx.Select(posts, sql, params...); err != nil {
+	if condition != "" {
+		tagCondition, hasVoted := postQueryUserParts(user)
+		condition = fmt.Sprintf(searchFilter, tagCondition, hasVoted, condition)
+	}
+	approvalFilter := postApprovalFilter(user, moderationFilter)
+
+	var ids []int64
+	posts := []*dbEntities.Post{}
+	err := trx.Scalar(pq.Array(&ids), fmt.Sprintf(searchRanking, searchVisiblePosts+approvalFilter, condition, limit), params...)
+	if err == nil && len(ids) > 0 {
+		err = trx.Select(&posts, buildPostQuery(user, "p.tenant_id = $1 AND p.id = ANY($2)", "AND post_id = ANY($2)", approvalFilter), tenant.ID, pq.Array(ids))
+	}
+	if err != nil {
 		// Postgres gives the same error for the time limit and for a request that the client stopped. Only the time limit must be an error.
 		if errors.Cause(err) == context.Canceled && ctx.Err() == nil {
-			return errors.New("search stopped after %s (SEARCH_TIMEOUT)", env.Config.SearchTimeout)
+			return nil, errors.New("search stopped after %s (SEARCH_TIMEOUT)", env.Config.SearchTimeout)
 		}
-		return err
+		return nil, err
 	}
 
-	_, err := trx.Execute(searchNoTimeout)
-	return err
+	position := make(map[int]int, len(ids))
+	for i, id := range ids {
+		position[int(id)] = i
+	}
+	slices.SortFunc(posts, func(a, b *dbEntities.Post) int { return position[a.ID] - position[b.ID] })
+
+	_, err = trx.Execute(searchNoTimeout)
+	return posts, err
 }
 
 func findSimilarPosts(ctx context.Context, q *query.FindSimilarPosts) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
-		filteredQuery := preprocessSearchQuery(q.Query)
-		tsQuery := ToTSQuery(SanitizeString(q.Query))
-
-		var (
-			posts []*dbEntities.Post
-			err   error
-		)
-
-		if filteredQuery == "" || tsQuery == "" {
-			q.Result = make([]*entity.Post, 0)
-		} else {
-			err = selectPostsByWords(ctx, trx, &posts, tenant, user, []enum.PostStatus{
-				enum.PostOpen,
-				enum.PostStarted,
-				enum.PostPlanned,
-				enum.PostCompleted,
-				enum.PostDeclined,
-			}, tsQuery, "", "", "5")
+		words := withoutNoiseWords(SearchWords(q.Query))
+		if !slices.ContainsFunc(words, func(word string) bool { return len(word) > 2 }) {
+			q.Result = []*entity.Post{}
+			return nil
 		}
+
+		posts, err := selectPostsByWords(ctx, trx, tenant, user, []enum.PostStatus{
+			enum.PostOpen,
+			enum.PostStarted,
+			enum.PostPlanned,
+			enum.PostCompleted,
+			enum.PostDeclined,
+		}, q.Query, words, "", "", "5")
 		if err != nil {
 			return errors.Wrap(err, "failed to find similar posts")
 		}
 
-		q.Result = make([]*entity.Post, len(posts))
-		for i, post := range posts {
-			q.Result[i] = post.ToModel(ctx)
-		}
+		q.Result = toPostModels(ctx, posts)
 		return nil
 	})
 }
 
 func searchPosts(ctx context.Context, q *query.SearchPosts) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
-		innerQuery := buildPostQuery(user, "p.tenant_id = $1 AND p.status = ANY($2)", q.ModerationFilter)
-
-		if q.Tags == nil {
-			q.Tags = []string{}
-		}
-
-		if q.Statuses == nil {
-			q.Statuses = []enum.PostStatus{}
-		}
-
 		if q.Limit != "all" {
 			if _, err := strconv.Atoi(q.Limit); err != nil {
 				q.Limit = "30"
 			}
 		}
 
-		var (
-			posts []*dbEntities.Post
-			err   error
-		)
-		if q.Query != "" {
-			tsQuery := ToTSQuery(SanitizeString(q.Query))
-			if tsQuery == "" {
-				q.Result = make([]*entity.Post, 0)
-				return nil
-			}
+		words := SearchWords(q.Query)
+		if q.Query != "" && len(words) == 0 {
+			q.Result = []*entity.Post{}
+			return nil
+		}
 
-			condition, statuses, _ := getViewData(*q, 7)
+		tagsPlaceholder := 3
+		if len(words) > 0 {
+			tagsPlaceholder = 9
+		}
+		condition, statuses, sort := getViewData(*q, tagsPlaceholder)
+		if q.MyPostsOnly && user != nil {
+			condition += " AND user_id = " + strconv.Itoa(user.ID)
+		}
 
-			if q.MyPostsOnly && user != nil {
-				condition += " AND user_id = " + strconv.Itoa(user.ID)
-			}
+		tags := []any{}
+		if len(q.Tags) > 0 && !q.NoTagsOnly {
+			tags = append(tags, pq.Array(q.Tags))
+		}
 
-			var tags []any
-			if len(q.Tags) > 0 && !q.NoTagsOnly {
-				tags = append(tags, pq.Array(q.Tags))
-			}
-			err = selectPostsByWords(ctx, trx, &posts, tenant, user, statuses, tsQuery, q.ModerationFilter, condition, q.Limit, tags...)
+		var posts []*dbEntities.Post
+		var err error
+		if len(words) > 0 {
+			posts, err = selectPostsByWords(ctx, trx, tenant, user, statuses, q.Query, words, q.ModerationFilter, condition, q.Limit, tags...)
 		} else {
-			condition, statuses, sort := getViewData(*q, 3)
-
-			if q.MyPostsOnly && user != nil {
-				condition += " AND user_id = " + strconv.Itoa(user.ID)
-			}
-
-			sql := fmt.Sprintf(`
+			innerQuery := buildPostQuery(user, "p.tenant_id = $1 AND p.status = ANY($2)", "", postApprovalFilter(user, q.ModerationFilter))
+			err = trx.Select(&posts, fmt.Sprintf(`
 				SELECT * FROM (%s) AS q
 				WHERE 1 = 1 %s
 				ORDER BY %s DESC
 				LIMIT %s
-			`, innerQuery, condition, sort, q.Limit)
-			params := []interface{}{tenant.ID, pq.Array(statuses)}
-			if len(q.Tags) > 0 && !q.NoTagsOnly {
-				params = append(params, pq.Array(q.Tags))
-			}
-			err = trx.Select(&posts, sql, params...)
+			`, innerQuery, condition, sort, q.Limit), append([]any{tenant.ID, pq.Array(statuses)}, tags...)...)
 		}
-
 		if err != nil {
 			return errors.Wrap(err, "failed to search posts")
 		}
 
-		q.Result = make([]*entity.Post, len(posts))
-		for i, post := range posts {
-			q.Result[i] = post.ToModel(ctx)
-		}
+		q.Result = toPostModels(ctx, posts)
 		return nil
 	})
+}
+
+func toPostModels(ctx context.Context, posts []*dbEntities.Post) []*entity.Post {
+	models := make([]*entity.Post, len(posts))
+	for i, post := range posts {
+		models[i] = post.ToModel(ctx)
+	}
+	return models
 }
 
 func getAllPosts(ctx context.Context, q *query.GetAllPosts) error {
@@ -684,18 +696,21 @@ func querySinglePost(ctx context.Context, trx *dbx.Trx, query string, args ...an
 	return post.ToModel(ctx), nil
 }
 
-func buildPostQuery(user *entity.User, filter string, moderationFilter string) string {
-	tagCondition := `AND tags.is_public = true`
+func postQueryUserParts(user *entity.User) (tagCondition, hasVoted string) {
+	tagCondition = "AND tags.is_public = true"
 	if user != nil && user.IsCollaborator() {
-		tagCondition = ``
+		tagCondition = ""
 	}
-	hasVotedSubQuery := "null"
+	hasVoted = "null"
 	if user != nil {
-		hasVotedSubQuery = fmt.Sprintf("(SELECT true FROM post_votes WHERE post_id = p.id AND user_id = %d)", user.ID)
+		hasVoted = fmt.Sprintf("(SELECT true FROM post_votes WHERE post_id = p.id AND user_id = %d)", user.ID)
 	}
+	return tagCondition, hasVoted
+}
 
-	combinedFilter := filter + postApprovalFilter(user, moderationFilter)
-	return fmt.Sprintf(sqlSelectPostsWhere, tagCondition, hasVotedSubQuery, combinedFilter)
+func buildPostQuery(user *entity.User, filter, countFilter, approvalFilter string) string {
+	tagCondition, hasVoted := postQueryUserParts(user)
+	return fmt.Sprintf(sqlSelectPostsWhere, tagCondition, hasVoted, filter+approvalFilter, countFilter)
 }
 
 func postApprovalFilter(user *entity.User, moderationFilter string) string {
@@ -727,28 +742,8 @@ func postApprovalFilter(user *entity.User, moderationFilter string) string {
 // buildSinglePostQuery is used for fetching individual posts (by ID, slug, or number)
 // Collaborators can view any post for moderation purposes
 func buildSinglePostQuery(user *entity.User, filter string) string {
-	tagCondition := `AND tags.is_public = true`
 	if user != nil && user.IsCollaborator() {
-		tagCondition = ``
+		return buildPostQuery(user, filter, "", "")
 	}
-	hasVotedSubQuery := "null"
-	if user != nil {
-		hasVotedSubQuery = fmt.Sprintf("(SELECT true FROM post_votes WHERE post_id = p.id AND user_id = %d)", user.ID)
-	}
-
-	// Approval filtering for single post views
-	approvalFilter := ""
-	if user != nil && user.IsCollaborator() {
-		// Collaborators can view any post (for moderation purposes)
-		approvalFilter = ""
-	} else if user != nil {
-		// Regular authenticated users can see approved posts + their own unapproved posts
-		approvalFilter = fmt.Sprintf(" AND (p.is_approved = true OR p.user_id = %d)", user.ID)
-	} else {
-		// Anonymous users can only see approved posts
-		approvalFilter = " AND p.is_approved = true"
-	}
-
-	combinedFilter := filter + approvalFilter
-	return fmt.Sprintf(sqlSelectPostsWhere, tagCondition, hasVotedSubQuery, combinedFilter)
+	return buildPostQuery(user, filter, "", postApprovalFilter(user, ""))
 }

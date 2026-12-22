@@ -13,7 +13,7 @@ import (
 	"github.com/getfider/fider/app/services/sqlstore/postgres"
 )
 
-func TestToTSQuery(t *testing.T) {
+func TestSearchWords(t *testing.T) {
 	RegisterT(t)
 
 	manyWords := make([]string, 30)
@@ -37,7 +37,7 @@ func TestToTSQuery(t *testing.T) {
 		{"hello & world", "hello|world"},
 		{"node-js", "node|js"},
 		{"real-time updates", "real|time|updates"},
-		{"word Word WORD other word", "word|other"},
+		{"Word word WORD Other word", "word|other"},
 		{"ส่งออก", "ส่งออก"},
 		{"हिंदी भाषा", "हिंदी|भाषा"},
 		{"re\u0301sume\u0301", "r\u00e9sum\u00e9"},
@@ -48,7 +48,7 @@ func TestToTSQuery(t *testing.T) {
 	}
 
 	for _, testcase := range testcases {
-		output := postgres.ToTSQuery(testcase.input)
+		output := strings.Join(postgres.SearchWords(testcase.input), "|")
 		Expect(output).Equals(testcase.expected)
 	}
 }

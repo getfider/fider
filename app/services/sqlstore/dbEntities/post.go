@@ -17,8 +17,6 @@ type Post struct {
 	Slug           string         `db:"slug"`
 	Description    string         `db:"description"`
 	CreatedAt      time.Time      `db:"created_at"`
-	Search         []byte         `db:"search"`
-	Language       dbx.NullString `db:"language"`
 	User           *User          `db:"user"`
 	HasVoted       bool           `db:"has_voted"`
 	VotesCount     int            `db:"votes_count"`

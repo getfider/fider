@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/getfider/fider/app/models/enum"
@@ -13,43 +14,43 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// allowedTextRunes matches any character that is NOT a Unicode letter (\p{L}), mark (\p{M}), number (\p{N}), space, or pipe.
+// notTextRunes matches any character that is NOT a Unicode letter (\p{L}), mark (\p{M}), number (\p{N}) or space.
 // Without the marks, a word with an accent or vowel sign breaks into parts (Thai, Hindi, Arabic).
 // This allows both Latin and non-Latin scripts to be preserved for full-text search.
-var allowedTextRunes = regexp.MustCompile(`[^\p{L}\p{M}\p{N} |]+`)
-var replaceOr = strings.NewReplacer("|", " ")
+var notTextRunes = regexp.MustCompile(`[^\p{L}\p{M}\p{N} ]+`)
 
 // A word of only marks becomes empty when the accents go away, and an empty word is in each post.
 var letterOrNumber = regexp.MustCompile(`[\p{L}\p{N}]`)
 
+var cjkRunes = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]`)
+
 // Each search word makes the search slower, thus a search uses only the first words.
 const maxSearchWords = 20
 
-// ToTSQuery converts input to another string that can be safely used for ts_query
-func ToTSQuery(input string) string {
+// SearchWords gives the different words of a search text. Each word is safe to use in to_tsquery.
+func SearchWords(input string) []string {
 	// NFC gives each letter one form, thus two ways to type the same letter find the same posts.
-	input = replaceOr.Replace(allowedTextRunes.ReplaceAllString(norm.NFC.String(input), " "))
-	seen := map[string]bool{}
+	input = notTextRunes.ReplaceAllString(norm.NFC.String(SanitizeString(input)), " ")
 	words := []string{}
-	for _, word := range strings.Fields(input) {
-		key := strings.ToLower(word)
-		if !seen[key] && len(words) < maxSearchWords && letterOrNumber.MatchString(word) {
-			seen[key] = true
+	for _, word := range strings.Fields(strings.ToLower(input)) {
+		if len(words) < maxSearchWords && letterOrNumber.MatchString(word) && !slices.Contains(words, word) {
 			words = append(words, word)
 		}
 	}
-	return strings.Join(words, "|")
+	return words
 }
 
-var cjkRunes = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]`)
+// typedText keeps the special characters, but not the marks at the end of a sentence. Thus, "Dark mode?" is the same title as "Dark mode".
+func typedText(input string) string {
+	return strings.TrimRight(strings.Join(strings.Fields(norm.NFC.String(SanitizeString(input))), " "), " .,;:!?")
+}
 
-func searchWords(tsQuery string) ([]string, []bool) {
-	words := strings.Split(strings.ToLower(tsQuery), "|")
+func cjkWords(words []string) []bool {
 	cjk := make([]bool, len(words))
 	for i, word := range words {
 		cjk[i] = cjkRunes.MatchString(word)
 	}
-	return words, cjk
+	return cjk
 }
 
 // SanitizeString converts input to another string that only contains utf-8 characters and not-null characters

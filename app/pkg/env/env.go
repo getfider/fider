@@ -312,9 +312,9 @@ func IsProduction() bool {
 	return Config.Environment == "production" || (!IsTest() && !IsDevelopment())
 }
 
-// SearchNoiseWords returns a list of words that should be ignored on search
+// SearchNoiseWords returns a list of words that should be ignored when looking for similar posts
 func SearchNoiseWords() []string {
-	return strings.Split(Config.SearchNoiseWords, "|")
+	return strings.Split(strings.ToLower(Config.SearchNoiseWords), "|")
 }
 
 // IsTest returns true on Fider test environment

@@ -243,6 +243,9 @@ func (trx *Trx) Select(data any, command string, args ...any) error {
 		}
 		items = reflect.Append(items, item)
 	}
+	if err = rows.Err(); err != nil {
+		return wrap(err, "failed to read rows")
+	}
 
 	if items.Len() > 0 {
 		reflect.Indirect(reflect.ValueOf(data)).Set(items)
