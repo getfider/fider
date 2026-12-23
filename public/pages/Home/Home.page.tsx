@@ -4,7 +4,7 @@ import IconPlusCircle from "@fider/assets/images/heroicons-pluscircle.svg"
 import IconArrowLeft from "@fider/assets/images/heroicons-arrowleft.svg"
 
 import React, { useEffect, useState, useRef } from "react"
-import { Post, Tag, PostStatus } from "@fider/models"
+import { Post, Tag } from "@fider/models"
 import { Markdown, Hint, PoweredByFider, Icon, Button, FreePlanLimitNotice } from "@fider/components"
 import { PostsContainer } from "./components/PostsContainer"
 import { useFider, usePostOverlay } from "@fider/hooks"
@@ -20,6 +20,7 @@ export interface HomePageProps {
   tags: Tag[]
   searchNoiseWords: string[]
   countPerStatus: { [key: string]: number }
+  totalPosts: number
 }
 
 export interface HomePageState {
@@ -83,19 +84,6 @@ What can we do better? This is the place for you to vote, discuss and share idea
 
   const defaultInvitation = i18n._({ id: "home.form.defaultinvitation", message: "Enter your suggestion here..." })
 
-  const isLonely = () => {
-    const len = Object.keys(props.countPerStatus).length
-    if (len === 0) {
-      return true
-    }
-
-    if (len === 1 && PostStatus.Deleted.value in props.countPerStatus) {
-      return true
-    }
-
-    return false
-  }
-
   const handleNewPost = () => {
     setIsShareFeedbackOpen(true)
   }
@@ -137,7 +125,7 @@ What can we do better? This is the place for you to vote, discuss and share idea
         onClose={() => setIsShareFeedbackOpen(false)}
       />
       <div>
-        <FreePlanLimitNotice countPerStatus={props.countPerStatus} />
+        <FreePlanLimitNotice totalPosts={props.totalPosts} />
         <div
           id="p-home"
           className="page container"
@@ -162,7 +150,7 @@ What can we do better? This is the place for you to vote, discuss and share idea
                 <span>{fider.session.tenant.invitation || defaultInvitation}</span>
               </HStack>
             </button>
-            {isLonely() ? (
+            {props.totalPosts === 0 ? (
               <Lonely />
             ) : (
               <PostsContainer

@@ -13,8 +13,12 @@ type PostIsReferenced struct {
 	Result bool
 }
 
+// CountPostPerStatus counts the posts the current user can see in the post list, per status.
+// Total is the sum of those counts, but for staff it also includes other users' posts waiting for approval.
+// Deleted posts are never counted.
 type CountPostPerStatus struct {
 	Result map[enum.PostStatus]int
+	Total  int
 }
 
 type GetPostByID struct {

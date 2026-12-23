@@ -74,6 +74,7 @@ func Index() web.HandlerFunc {
 			"posts":            searchPosts.Result,
 			"tags":             getAllTags.Result,
 			"countPerStatus":   countPerStatus.Result,
+			"totalPosts":       countPerStatus.Total,
 		}
 
 		return c.Page(http.StatusOK, web.Props{
