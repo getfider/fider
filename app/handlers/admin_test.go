@@ -273,7 +273,6 @@ func TestGetOAuthConfigHandler_SecretFromEnv(t *testing.T) {
 	t.Cleanup(func() {
 		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
 	})
-	env.Config.HostMode = "single"
 	env.Config.OAuth.Custom.ClientID = "custom-client-id"
 	env.Config.OAuth.Custom.Secret = "env-secret"
 	env.Config.OAuth.Custom.TokenURL = "https://provider/oauth/token"
@@ -284,7 +283,7 @@ func TestGetOAuthConfigHandler_SecretFromEnv(t *testing.T) {
 			return nil
 		})
 
-		code, response := mock.NewServer().
+		code, response := mock.NewSingleTenantServer().
 			OnTenant(mock.DemoTenant).
 			AsUser(mock.JonSnow).
 			AddParam("provider", "_custom").
