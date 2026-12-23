@@ -11,6 +11,7 @@ import (
 	"github.com/getfider/fider/app/models/enum"
 	"github.com/getfider/fider/app/models/query"
 	"github.com/getfider/fider/app/pkg/bus"
+	"github.com/getfider/fider/app/pkg/env"
 
 	"github.com/getfider/fider/app/pkg/rand"
 	"github.com/getfider/fider/app/pkg/validate"
@@ -147,7 +148,8 @@ func (action *CreateEditOAuthConfig) Validate(ctx context.Context, user *entity.
 		result.AddFieldFailure("clientID", "Client ID must have less than 100 characters.")
 	}
 
-	if action.ClientSecret == "" {
+	// The stored secret is not used when OAUTH_CUSTOM_SECRET applies, so it is optional then
+	if action.ClientSecret == "" && !env.CustomOAuthSecretApplies(action.ClientID) {
 		result.AddFieldFailure("clientSecret", "Client Secret is required.")
 	} else if len(action.ClientSecret) > 500 {
 		result.AddFieldFailure("clientSecret", "Client Secret must have less than 500 characters.")
