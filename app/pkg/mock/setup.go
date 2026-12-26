@@ -63,23 +63,25 @@ func seed() {
 	}
 
 	JonSnow = &entity.User{
-		ID:     1,
-		Name:   "Jon Snow",
-		Email:  "jon.snow@got.com",
-		Tenant: DemoTenant,
-		Status: enum.UserActive,
-		Role:   enum.RoleAdministrator,
+		ID:            1,
+		Name:          "Jon Snow",
+		Email:         "jon.snow@got.com",
+		Tenant:        DemoTenant,
+		SecurityStamp: "jon-snow-stamp",
+		Status:        enum.UserActive,
+		Role:          enum.RoleAdministrator,
 		Providers: []*entity.UserProvider{
 			{UID: "FB1234", Name: app.FacebookProvider},
 		},
 	}
 
 	AryaStark = &entity.User{
-		ID:     2,
-		Name:   "Arya Stark",
-		Email:  "arya.stark@got.com",
-		Tenant: DemoTenant,
-		Status: enum.UserActive,
-		Role:   enum.RoleVisitor,
+		ID:            2,
+		Name:          "Arya Stark",
+		Email:         "arya.stark@got.com",
+		Tenant:        DemoTenant,
+		SecurityStamp: "arya-stark-stamp",
+		Status:        enum.UserActive,
+		Role:          enum.RoleVisitor,
 	}
 }

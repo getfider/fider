@@ -27,6 +27,20 @@ func tenantOwner(c *web.Context) (*entity.User, error) {
 	return q.Result, nil
 }
 
+// isProtectedOwner reports whether userID is the account owner and someone else is acting on
+// them. Ownership is computed, not stored, so demoting or blocking the owner would make another
+// administrator the owner and hand them owner-only actions like deleting the site.
+func isProtectedOwner(c *web.Context, userID int) (bool, error) {
+	if env.IsSingleHostMode() {
+		return false, nil
+	}
+	owner, err := tenantOwner(c)
+	if err != nil {
+		return false, err
+	}
+	return owner.ID == userID && c.User().ID != owner.ID, nil
+}
+
 // DangerZonePage renders the admin Danger Zone (delete entire site).
 func DangerZonePage() web.HandlerFunc {
 	return func(c *web.Context) error {

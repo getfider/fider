@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "отписаться",
   "email.greetings": "Привет!",
   "email.new_mention.text": "<strong>{userName}</strong> упомянул вас в <strong>{title} ({postLink})</strong>.",
+  "email.new_reply.text": "<strong>{userName}</strong> ответил на ваш комментарий в <strong>{title} ({postLink})</strong>.",
+  "email.new_post_approval.text": "<strong>{userName}</strong> создал новую публикацию, ожидающую одобрения: <strong>{title} ({postLink})</strong>.",
+  "email.new_comment_approval.text": "<strong>{userName}</strong> оставил комментарий, ожидающий одобрения, в <strong>{title} ({postLink})</strong>.",
   "email.greetings_name": "Привет, {name}!",
   "email.operation_confirmation": "Перейдите по ссылке ниже, чтобы подтвердить это действие.",
   "email.footer.noreply": "Это письмо было отправлено с адреса, через который мы не принимаем входящие сообщения. Пожалуйста, не отвечайте на это сообщение.",
@@ -74,5 +77,8 @@
   "email.delete_account_requested.scheduled": "Удаление запланировано на <strong>{scheduledAt}</strong>. После его выполнения отменить его будет невозможно.",
   "email.delete_account_requested.cancel": "Вы не запрашивали это или передумали? Воспользуйтесь ссылкой ниже, чтобы отменить удаление до указанного срока:",
   "email.delete_account_completed.subject": "Ваш сайт Fider {tenantName} был удален",
-  "email.delete_account_completed.text": "Ваш сайт Fider <strong>{tenantName}</strong> ({subdomain}) и все его данные были безвозвратно удалены. Это невозможно отменить."
+  "email.delete_account_completed.text": "Ваш сайт Fider <strong>{tenantName}</strong> ({subdomain}) и все его данные были безвозвратно удалены. Это невозможно отменить.",
+  "validation.custom.maximagepixels": "Размеры изображения слишком велики. Пожалуйста, загрузите изображение с более низким разрешением.",
+  "validation.custom.imageprocessingbusy": "Сервер занят обработкой других изображений. Пожалуйста, попробуйте еще раз через некоторое время.",
+  "validation.custom.invalidreplyparent": "Вы не можете ответить на этот комментарий."
 }

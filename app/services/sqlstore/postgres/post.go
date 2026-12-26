@@ -157,6 +157,13 @@ func setPostResponse(ctx context.Context, c *cmd.SetPostResponse) error {
 			return errors.Wrap(err, "failed to update post's response")
 		}
 
+		if c.Status == enum.PostDeleted {
+			_, err = trx.Execute("DELETE FROM notifications WHERE tenant_id = $1 AND post_id = $2", tenant.ID, c.Post.ID)
+			if err != nil {
+				return errors.Wrap(err, "failed to delete notifications of deleted post")
+			}
+		}
+
 		c.Post.Status = c.Status
 		c.Post.Response = &entity.PostResponse{
 			Text:        c.Text,
@@ -241,8 +248,8 @@ func addNewPost(ctx context.Context, c *cmd.AddNewPost) error {
 		lang := detectPostLanguage(c.Title, c.Description)
 
 		err := trx.Get(&id,
-			`INSERT INTO posts (title, slug, number, description, tenant_id, user_id, created_at, status, is_approved, language)
-			 VALUES ($1, $2, (SELECT COALESCE(MAX(number), 0) + 1 FROM posts p WHERE p.tenant_id = $4), $3, $4, $5, $6, 0, $7, $8)
+			`INSERT INTO posts (title, slug, number, description, tenant_id, user_id, created_at, status, is_approved, language, approved_at)
+			 VALUES ($1, $2, (SELECT COALESCE(MAX(number), 0) + 1 FROM posts p WHERE p.tenant_id = $4), $3, $4, $5, $6, 0, $7, $8, CASE WHEN $7 THEN NOW() END)
 			 RETURNING id`, c.Title, slug.Make(c.Title), c.Description, tenant.ID, user.ID, time.Now(), isApproved, lang)
 		if err != nil {
 			return errors.Wrap(err, "failed add new post")
@@ -266,8 +273,10 @@ func updatePost(ctx context.Context, c *cmd.UpdatePost) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
 		// Detect language using lingua-go
 		lang := detectPostLanguage(c.Title, c.Description)
-		_, err := trx.Execute(`UPDATE posts SET title = $1, slug = $2, description = $3, language = $4
-								 WHERE id = $5 AND tenant_id = $6`, c.Title, slug.Make(c.Title), c.Description, lang, c.Post.ID, tenant.ID)
+		// An edit by a user who requires moderation goes back to the moderation queue
+		keepApproval := !tenant.IsModerationEnabled || !user.RequiresModeration()
+		_, err := trx.Execute(`UPDATE posts SET title = $1, slug = $2, description = $3, language = $4, is_approved = is_approved AND $7
+								 WHERE id = $5 AND tenant_id = $6`, c.Title, slug.Make(c.Title), c.Description, lang, c.Post.ID, tenant.ID, keepApproval)
 
 		if err != nil {
 			return errors.Wrap(err, "failed update post")
@@ -452,7 +461,14 @@ func searchPosts(ctx context.Context, q *query.SearchPosts) error {
 
 			searchPredicate := fmt.Sprintf(`q.search @@ %s OR q.search @@ %s`, tsQueryExpr, tsQuerySimple)
 
-			condition, statuses, _ := getViewData(*q, 4)
+			nextParam := 4
+			patterns := cjkLikePatterns(tsQuery)
+			if len(patterns) > 0 {
+				searchPredicate += " OR q.title ILIKE ANY($4) OR q.description ILIKE ANY($4)"
+				nextParam = 5
+			}
+
+			condition, statuses, _ := getViewData(*q, nextParam)
 
 			if q.MyPostsOnly && user != nil {
 				condition += " AND user_id = " + strconv.Itoa(user.ID)
@@ -466,6 +482,9 @@ func searchPosts(ctx context.Context, q *query.SearchPosts) error {
 			`, innerQuery, searchPredicate, condition, score, q.Limit)
 
 			params := []interface{}{tenant.ID, pq.Array(statuses), tsQuery}
+			if len(patterns) > 0 {
+				params = append(params, pq.Array(patterns))
+			}
 			if len(q.Tags) > 0 && !q.NoTagsOnly {
 				params = append(params, pq.Array(q.Tags))
 			}

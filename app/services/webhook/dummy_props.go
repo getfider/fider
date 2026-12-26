@@ -21,7 +21,7 @@ var dummyPost = &entity.Post{
 This is an example of a post, but don't worry, nothing was created on your Fider instance:
 It was just a test of a webhook trigger.
 
-You can use ` + "`" + `{{ markdown .post_description }}` + "`" + ` to parse __Markdown__ to **HTML** in post!`,
+You can use ` + "`" + `{{ plaintext .post_description }}` + "`" + ` to convert __Markdown__ to plain text as typed, or ` + "`" + `{{ markdown .post_description }}` + "`" + ` to also HTML-escape it for receivers that display HTML!`,
 	CreatedAt: time.Date(2021, time.May, 7, 18, 42, 27, 0, time.UTC),
 	User: &entity.User{
 		ID:    7,
@@ -57,6 +57,7 @@ func dummyTriggerProps(c context.Context, webhookType enum.WebhookType) webhook.
 		props.SetPost(dummyPost, "post", baseURL, true, true)
 		props["comment"] = "An example **comment** on a post."
 		props["comment_id"] = 12
+		props["comment_parent_id"] = 10
 	case enum.WebhookChangeStatus:
 		props.SetPost(dummyPost, "post", baseURL, true, true)
 		props["post_old_status"] = enum.PostOpen.Name()

@@ -48,8 +48,13 @@ const functions: StringObject<FunctionSpecification> = {
   },
   markdown: {
     params: [{ type: "string", desc: "The input string containing Markdown to parse" }],
-    description: "Parse Markdown to HTML from the input data",
-    info: "When parsing, input is sanitized from HTML to prevent XSS attacks",
+    description: "Convert Markdown to HTML-escaped plain text",
+    info: "For example, Tom & Jerry becomes Tom &amp; Jerry. Use it for receivers that display HTML",
+  },
+  plaintext: {
+    params: [{ type: "string", desc: "The input string containing Markdown to convert" }],
+    description: "Convert Markdown to plain text, as typed",
+    info: "Nothing is escaped, and escaped text such as &lt;script&gt; becomes real markup again. Never send it to a receiver that displays HTML: use markdown there. Wrap it in quote for a JSON field, or in slack for a Slack message",
   },
   format: {
     params: [
@@ -73,6 +78,12 @@ const functions: StringObject<FunctionSpecification> = {
     description: "Escape inner special characters of a string, without enquoting it",
     info: "You should use this function when using a value within an enquoted string",
   },
+  slack: {
+    params: [{ type: "string", desc: "The input string to escape" }],
+    description: "Escape &, < and > for a Slack message",
+    info: "Use it on every user-supplied value sent to Slack, so that text like <!channel> is not read as a mention or link. Apply it last, right before quote or escape: plaintext after slack undoes the escaping. Don't combine slack with markdown. Truncate before it, as in slack (truncate .post_title 100)",
+    link: "https://docs.slack.dev/messaging/formatting-message-text",
+  },
   urlquery: {
     params: [{ type: "string", desc: "The input string to encode as URL query value" }],
     description: "Encode a string into a valid URL query element",
@@ -89,9 +100,16 @@ const functions: StringObject<FunctionSpecification> = {
 const textExample = 'A new post entitled "{{ .post_title }}" has been created by {{ .author_name }}.'
 const jsonExample = `{
   "title": "New post: {{ escape .post_title }}",
-  "content": {{ quote .post_description }},
+  "content": {{ quote (plaintext .post_description) }},
   "user": {{ quote .author_name }},
   "date": {{ format "2006-01-02T15:04:05-0700" .post_created_at | quote }}
+}`
+const slackExample = `{
+  "text": "New post: <{{ escape .post_url }}|{{ escape (slack .post_title) }}>\\n{{ escape (slack (plaintext .post_description)) }}"
+}`
+const discordExample = `{
+  "content": {{ quote (printf "New post: %s\\n%s" .post_title (truncate (plaintext .post_description) 1800)) }},
+  "allowed_mentions": { "parse": [] }
 }`
 
 export const WebhookTemplateInfoModal = (props: WebhookTemplateInfoProps) => {
@@ -123,6 +141,19 @@ export const WebhookTemplateInfoModal = (props: WebhookTemplateInfoProps) => {
               yourself by calling the appropriate function depending of your situation. Example:
             </p>
             <pre className="text-left">{jsonExample}</pre>
+            <p>
+              Some receivers also give a meaning to characters within the text. Slack reads <code>&lt;...&gt;</code> as a mention or a link, so escape the
+              values from users with <code>slack</code>, applied last:
+            </p>
+            <pre className="text-left">{slackExample}</pre>
+            <p>
+              Discord pings on <code>@everyone</code>, <code>@here</code> and user or role mentions, so turn mentions off with <code>allowed_mentions</code>. It
+              also rejects a <code>content</code> longer than 2000 characters, which can disable the webhook, so truncate the description:
+            </p>
+            <pre className="text-left">{discordExample}</pre>
+            <p>
+              <code>plaintext</code> sends the text as typed and must not go to a receiver that displays HTML. Use <code>markdown</code> there.
+            </p>
             <Button href="https://pkg.go.dev/text/template" target="_blank" variant="primary">
               Official Go templates documentation
             </Button>

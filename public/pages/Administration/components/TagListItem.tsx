@@ -83,7 +83,7 @@ export const TagListItem = (props: TagListItemProps) => {
   }
 
   return (
-    <div className={`${rowClass} grid gap-4 flex-items-center hover`} style={{ gridTemplateColumns: props.gridTemplateColumns }}>
+    <div className={`${rowClass} grid sm:block gap-4 flex-items-center hover`} style={{ gridTemplateColumns: props.gridTemplateColumns }}>
       <div>
         <ShowTag tag={tag} link />
       </div>

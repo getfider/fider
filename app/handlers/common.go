@@ -37,6 +37,10 @@ func Health() web.HandlerFunc {
 // LegalPage returns a legal page with content from a file
 func LegalPage(title, file string) web.HandlerFunc {
 	return func(c *web.Context) error {
+		if url := env.LegalURL(file); url != "" {
+			return c.Redirect(url)
+		}
+
 		bytes, err := os.ReadFile(env.Etc(file))
 		if err != nil {
 			return c.NotFound()
@@ -68,9 +72,9 @@ func Sitemap() web.HandlerFunc {
 		text := strings.Builder{}
 		text.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
 		text.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
-		text.WriteString(fmt.Sprintf("<url> <loc>%s</loc> </url>", baseURL))
+		fmt.Fprintf(&text, "<url> <loc>%s</loc> </url>", baseURL)
 		for _, post := range allPosts.Result {
-			text.WriteString(fmt.Sprintf("<url> <loc>%s/posts/%d/%s</loc> </url>", baseURL, post.Number, post.Slug))
+			fmt.Fprintf(&text, "<url> <loc>%s/posts/%d/%s</loc> </url>", baseURL, post.Number, post.Slug)
 		}
 		text.WriteString(`</urlset>`)
 

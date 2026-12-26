@@ -8,9 +8,14 @@ import (
 	"github.com/getfider/fider/app/models/enum"
 	"github.com/getfider/fider/app/models/query"
 	"github.com/getfider/fider/app/pkg/bus"
+	"github.com/getfider/fider/app/pkg/env"
 	"github.com/getfider/fider/app/pkg/errors"
 	"github.com/getfider/fider/app/pkg/web"
+	"github.com/getfider/fider/app/tasks"
 )
+
+// maxListUsersLimit is the largest page size accepted by ListUsers
+const maxListUsersLimit = 100
 
 // ListUsers returns paginated registered users
 func ListUsers() web.HandlerFunc {
@@ -23,6 +28,8 @@ func ListUsers() web.HandlerFunc {
 		limit, _ := c.QueryParamAsInt("limit")
 		if limit <= 0 {
 			limit = 10
+		} else if limit > maxListUsersLimit {
+			limit = maxListUsersLimit
 		}
 
 		searchUsers := &query.SearchUsers{
@@ -114,5 +121,26 @@ func CreateUser() web.HandlerFunc {
 		return c.Ok(web.Map{
 			"id": user.ID,
 		})
+	}
+}
+
+// DeleteUser erases a user's personal data
+func DeleteUser() web.HandlerFunc {
+	return func(c *web.Context) error {
+		action := new(actions.DeleteUser)
+		if result := c.BindTo(action); !result.Ok {
+			return c.HandleValidation(result)
+		}
+
+		if err := bus.Dispatch(c, &cmd.DeleteUser{UserID: action.UserID}); err != nil {
+			return c.Failure(err)
+		}
+
+		// Demoting removes them from the userlist
+		if env.Config.UserList.Enabled {
+			c.Enqueue(tasks.UserListAddOrRemoveUser(action.UserID, enum.RoleVisitor))
+		}
+
+		return c.Ok(web.Map{})
 	}
 }

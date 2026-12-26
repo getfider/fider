@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "購読解除",
   "email.greetings": "こんにちは！",
   "email.new_mention.text": "<strong>{userName}</strong> さんが <strong>{title} ({postLink})</strong> であなたに言及しました。",
+  "email.new_reply.text": "<strong>{userName}</strong> さんが <strong>{title} ({postLink})</strong> のあなたのコメントに返信しました。",
+  "email.new_post_approval.text": "<strong>{userName}</strong> さんが承認待ちの新しい投稿を作成しました: <strong>{title} ({postLink})</strong>",
+  "email.new_comment_approval.text": "<strong>{userName}</strong> さんが <strong>{title} ({postLink})</strong> に承認待ちのコメントを投稿しました。",
   "email.greetings_name": " {name}さん、こんにちは!",
   "email.operation_confirmation": "この操作を確認するには、以下のリンクをクリックしてください。",
   "email.footer.noreply": "このメールは、メールを受信できない通知専用メールアドレスから送信されました。このメッセージには返信しないでください。",
@@ -75,5 +78,8 @@
   "email.delete_account_requested.scheduled": "削除処理は<strong>{scheduledAt}</strong>に予定されています。一度実行されると、元に戻すことはできません。",
   "email.delete_account_requested.cancel": "削除を依頼していない、または気が変わった場合は、以下のリンクを使用して削除をキャンセルしてください。",
   "email.delete_account_completed.subject": "あなたのFiderサイト{tenantName}は削除されました",
-  "email.delete_account_completed.text": "あなたのFiderサイト<strong>{tenantName}</strong>（{subdomain}）とそのすべてのデータは完全に削除されました。この操作は元に戻せません。"
+  "email.delete_account_completed.text": "あなたのFiderサイト<strong>{tenantName}</strong>（{subdomain}）とそのすべてのデータは完全に削除されました。この操作は元に戻せません。",
+  "validation.custom.maximagepixels": "画像サイズが大きすぎます。解像度の低い画像をアップロードしてください。",
+  "validation.custom.imageprocessingbusy": "サーバーは現在、他の画像処理を行っています。しばらくしてからもう一度お試しください。",
+  "validation.custom.invalidreplyparent": "このコメントには返信できません。"
 }

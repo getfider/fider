@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"github.com/getfider/fider/app"
 	"github.com/getfider/fider/app/pkg/bus"
 	"github.com/getfider/fider/app/services/sqlstore/dbEntities"
 
@@ -48,17 +50,14 @@ func isSubdomainAvailable(ctx context.Context, q *query.IsSubdomainAvailable) er
 
 func updateTenantPrivacySettings(ctx context.Context, c *cmd.UpdateTenantPrivacySettings) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
-		_, err := trx.Execute("UPDATE tenants SET is_private = $1 WHERE id = $2", c.IsPrivate, tenant.ID)
+		_, err := trx.Execute(`
+			UPDATE tenants
+			SET is_private = $1, is_feed_enabled = $2, is_moderation_enabled = $3, is_signup_disabled = $4
+			WHERE id = $5`,
+			c.IsPrivate, c.IsFeedEnabled, c.IsModerationEnabled, c.IsSignUpDisabled, tenant.ID,
+		)
 		if err != nil {
-			return errors.Wrap(err, "failed update tenant privacy setting")
-		}
-		_, err = trx.Execute("UPDATE tenants SET is_feed_enabled = $1 WHERE id = $2", c.IsFeedEnabled, tenant.ID)
-		if err != nil {
-			return errors.Wrap(err, "failed update tenant feed setting")
-		}
-		_, err = trx.Execute("UPDATE tenants SET is_moderation_enabled = $1 WHERE id = $2", c.IsModerationEnabled, tenant.ID)
-		if err != nil {
-			return errors.Wrap(err, "failed update tenant moderation setting")
+			return errors.Wrap(err, "failed update tenant privacy settings")
 		}
 		return nil
 	})
@@ -209,12 +208,38 @@ func getActiveVerificationByEmail(ctx context.Context, q *query.GetActiveVerific
 	})
 }
 
+func countRecentVerificationsByEmail(ctx context.Context, q *query.CountRecentVerificationsByEmail) error {
+	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
+		// Held until the request transaction ends
+		if err := dbx.Lock(trx, fmt.Sprintf("email_verifications:%d:%d:%s", tenant.ID, q.Kind, q.Email)); err != nil {
+			return errors.Wrap(err, "failed to lock email verifications")
+		}
+
+		err := trx.Scalar(&q.Result,
+			"SELECT COUNT(*) FROM email_verifications WHERE tenant_id = $1 AND email = $2 AND kind = $3 AND created_at > $4",
+			tenant.ID, q.Email, q.Kind, q.Since,
+		)
+		if err != nil {
+			return errors.Wrap(err, "failed to count recent email verifications")
+		}
+		return nil
+	})
+}
+
 func incrementVerificationAttempts(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
-		_, err := trx.Execute(
-			"UPDATE email_verifications SET attempts = attempts + 1 WHERE tenant_id = $1 AND key = $2",
-			tenant.ID, c.Key,
+		// Check and increment in one statement so concurrent requests can't exceed MaxAttempts
+		err := trx.Scalar(&c.Result, `
+			UPDATE email_verifications SET attempts = attempts + 1
+			WHERE tenant_id = $1 AND key = $2 AND attempts < $3
+			  AND verified_at IS NULL AND expires_at > $4
+			RETURNING attempts`,
+			tenant.ID, c.Key, c.MaxAttempts, time.Now(),
 		)
+		if errors.Cause(err) == app.ErrNotFound {
+			c.Result = 0
+			return nil
+		}
 		if err != nil {
 			return errors.Wrap(err, "failed to increment verification attempts")
 		}
@@ -260,7 +285,7 @@ func getFirstTenant(ctx context.Context, q *query.GetFirstTenant) error {
 		tenant := dbEntities.Tenant{}
 
 	err := trx.Get(&tenant, `
-		SELECT t.id, t.name, t.subdomain, t.cname, t.invitation, t.locale, t.welcome_message, t.welcome_header, t.description_template, t.status, t.is_private, t.logo_bkey, t.custom_css, t.allowed_schemes, t.is_email_auth_allowed, t.is_feed_enabled, t.is_moderation_enabled, t.prevent_indexing, t.is_pro, t.scheduled_deletion_at,
+		SELECT t.id, t.name, t.subdomain, t.cname, t.invitation, t.locale, t.welcome_message, t.welcome_header, t.description_template, t.status, t.is_private, t.logo_bkey, t.custom_css, t.allowed_schemes, t.is_email_auth_allowed, t.is_feed_enabled, t.is_moderation_enabled, t.is_signup_disabled, t.prevent_indexing, t.is_pro, t.scheduled_deletion_at,
 			(b.paddle_subscription_id IS NOT NULL AND b.stripe_subscription_id IS NULL) AS has_paddle_subscription
 		FROM tenants t
 		LEFT JOIN tenants_billing b ON b.tenant_id = t.id
@@ -280,7 +305,7 @@ func getTenantByDomain(ctx context.Context, q *query.GetTenantByDomain) error {
 		tenant := dbEntities.Tenant{}
 
 	err := trx.Get(&tenant, `
-		SELECT t.id, t.name, t.subdomain, t.cname, t.invitation, t.locale, t.welcome_message, t.welcome_header, t.description_template, t.status, t.is_private, t.logo_bkey, t.custom_css, t.allowed_schemes, t.is_email_auth_allowed, t.is_feed_enabled, t.is_moderation_enabled, t.prevent_indexing, t.is_pro, t.scheduled_deletion_at,
+		SELECT t.id, t.name, t.subdomain, t.cname, t.invitation, t.locale, t.welcome_message, t.welcome_header, t.description_template, t.status, t.is_private, t.logo_bkey, t.custom_css, t.allowed_schemes, t.is_email_auth_allowed, t.is_feed_enabled, t.is_moderation_enabled, t.is_signup_disabled, t.prevent_indexing, t.is_pro, t.scheduled_deletion_at,
 			(b.paddle_subscription_id IS NOT NULL AND b.stripe_subscription_id IS NULL) AS has_paddle_subscription
 		FROM tenants t
 		LEFT JOIN tenants_billing b ON b.tenant_id = t.id

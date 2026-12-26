@@ -87,8 +87,8 @@ export const getTaggableUsers = async (userFilter: string): Promise<Result<UserN
   return http.get<UserNames[]>(`/api/v1/taggable-users${querystring.stringify({ query: userFilter })}`)
 }
 
-export const createComment = async (postNumber: number, content: string, attachments: ImageUpload[]): Promise<Result> => {
-  return http.post(`/api/v1/posts/${postNumber}/comments`, { content, attachments }).then(http.event("comment", "create"))
+export const createComment = async (postNumber: number, content: string, attachments: ImageUpload[], parentId?: number): Promise<Result<{ id: number }>> => {
+  return http.post<{ id: number }>(`/api/v1/posts/${postNumber}/comments`, { content, attachments, parentId }).then(http.event("comment", "create"))
 }
 
 export const updateComment = async (postNumber: number, commentID: number, content: string, attachments: ImageUpload[]): Promise<Result> => {
@@ -134,8 +134,13 @@ export const createPost = async (title: string, description: string, attachments
   return http.post<CreatePostResponse>(`/api/v1/posts`, { title, description, attachments, tags }).then(http.event("post", "create"))
 }
 
-export const updatePost = async (postNumber: number, title: string, description: string, attachments: ImageUpload[]): Promise<Result> => {
-  return http.put(`/api/v1/posts/${postNumber}`, { title, description, attachments }).then(http.event("post", "update"))
+export const updatePost = async (
+  postNumber: number,
+  title: string,
+  description: string,
+  attachments: ImageUpload[]
+): Promise<Result<{ isApproved: boolean }>> => {
+  return http.put<{ isApproved: boolean }>(`/api/v1/posts/${postNumber}`, { title, description, attachments }).then(http.event("post", "update"))
 }
 
 export const approvePost = async (postID: number): Promise<Result> => {

@@ -38,6 +38,10 @@ func TestSignInByEmailHandler_ExistingUser(t *testing.T) {
 	RegisterT(t)
 
 	var saveKeyCmd *cmd.SaveVerificationKey
+	bus.AddHandler(func(ctx context.Context, q *query.CountRecentVerificationsByEmail) error {
+		return nil
+	})
+
 	bus.AddHandler(func(ctx context.Context, c *cmd.SaveVerificationKey) error {
 		saveKeyCmd = c
 		return nil
@@ -82,12 +86,37 @@ func TestSignInByEmailHandler_NewUser(t *testing.T) {
 
 	Expect(code).Equals(http.StatusOK)
 	Expect(response.Body.String()).ContainsSubstring(`"userExists":false`)
+	Expect(response.Body.String()).ContainsSubstring(`"signUpAllowed":true`)
+}
+
+func TestSignInByEmailHandler_NewUser_SignUpDisabled(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		return app.ErrNotFound
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	code, response := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.SignInByEmail(), `{ "email": "new.user@got.com" }`)
+
+	Expect(code).Equals(http.StatusOK)
+	Expect(response.Body.String()).ContainsSubstring(`"userExists":false`)
+	Expect(response.Body.String()).ContainsSubstring(`"signUpAllowed":false`)
+	ExpectHandler(&cmd.SaveVerificationKey{}).CalledTimes(0)
 }
 
 func TestSignInByEmailWithNameHandler_NewUser(t *testing.T) {
 	RegisterT(t)
 
 	var saveKeyCmd *cmd.SaveVerificationKey
+	bus.AddHandler(func(ctx context.Context, q *query.CountRecentVerificationsByEmail) error {
+		return nil
+	})
+
 	bus.AddHandler(func(ctx context.Context, c *cmd.SaveVerificationKey) error {
 		saveKeyCmd = c
 		return nil
@@ -808,6 +837,7 @@ func TestVerifySignInCodeHandler_InvalidCode(t *testing.T) {
 	})
 
 	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		c.Result = 1
 		return nil
 	})
 
@@ -849,6 +879,12 @@ func TestVerifySignInCodeHandler_MaxAttemptsExceeded(t *testing.T) {
 		return nil
 	})
 
+	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		Expect(c.MaxAttempts).Equals(5)
+		c.Result = 0
+		return nil
+	})
+
 	server := mock.NewServer()
 	code, response := server.
 		OnTenant(mock.DemoTenant).
@@ -874,6 +910,7 @@ func TestVerifySignInCodeHandler_WrongCode_FinalAttempt_InvalidatesCode(t *testi
 	})
 
 	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		c.Result = 5
 		return nil
 	})
 
@@ -908,6 +945,7 @@ func TestVerifySignInCodeHandler_CorrectCode_ExistingUser(t *testing.T) {
 	})
 
 	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		c.Result = 1
 		return nil
 	})
 
@@ -945,6 +983,7 @@ func TestVerifySignInCodeHandler_CorrectCode_NewUser_WithoutName(t *testing.T) {
 	})
 
 	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		c.Result = 1
 		return nil
 	})
 
@@ -977,6 +1016,7 @@ func TestVerifySignInCodeHandler_CorrectCode_NewUser_WithName(t *testing.T) {
 	})
 
 	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		c.Result = 1
 		return nil
 	})
 
@@ -1027,6 +1067,7 @@ func TestVerifySignInCodeHandler_CorrectCode_NewUser_PrivateTenant(t *testing.T)
 	})
 
 	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		c.Result = 1
 		return nil
 	})
 
@@ -1050,6 +1091,10 @@ func TestResendSignInCodeHandler_ValidEmail(t *testing.T) {
 	RegisterT(t)
 
 	var saveKeyCmd *cmd.SaveVerificationKey
+	bus.AddHandler(func(ctx context.Context, q *query.CountRecentVerificationsByEmail) error {
+		return nil
+	})
+
 	bus.AddHandler(func(ctx context.Context, c *cmd.SaveVerificationKey) error {
 		saveKeyCmd = c
 		return nil
@@ -1116,4 +1161,390 @@ func ExpectFiderToken(token string, expected *entity.User) {
 	Expect(user.UserID).Equals(expected.ID)
 	Expect(user.UserName).Equals(expected.Name)
 	Expect(user.UserEmail).Equals(expected.Email)
+}
+
+func TestSignInByEmailWithNameHandler_SignUpDisabled(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		return app.ErrNotFound
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.SignInByEmailWithName(), `{ "email": "new.user@got.com", "name": "New User" }`)
+
+	Expect(code).Equals(http.StatusForbidden)
+	ExpectHandler(&cmd.SaveVerificationKey{}).CalledTimes(0)
+}
+
+func TestVerifySignInCodeHandler_CorrectCode_NewUser_SignUpDisabled(t *testing.T) {
+	RegisterT(t)
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetActiveVerificationByEmail) error {
+		q.Result = &entity.EmailVerification{
+			Email:     "new.user@got.com",
+			Name:      "New User",
+			Key:       "some-long-link-key",
+			Code:      "123456",
+			CreatedAt: time.Now(),
+			ExpiresAt: time.Now().Add(15 * time.Minute),
+		}
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		c.Result = 1
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		return app.ErrNotFound
+	})
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.VerifySignInCode(), `{ "email": "new.user@got.com", "code": "123456" }`)
+
+	Expect(code).Equals(http.StatusForbidden)
+	ExpectHandler(&cmd.RegisterUser{}).CalledTimes(0)
+}
+
+func TestVerifySignInKeyHandler_SignUpDisabled_SignInRequest_NewUser(t *testing.T) {
+	RegisterT(t)
+
+	key := "1234567890"
+	bus.AddHandler(func(ctx context.Context, q *query.GetVerificationByKey) error {
+		if q.Key == key && q.Kind == enum.EmailVerificationKindSignIn {
+			q.Result = &entity.EmailVerification{
+				Key:       q.Key,
+				Kind:      q.Kind,
+				ExpiresAt: time.Now().Add(5 * time.Minute),
+				Email:     "hot.pie@got.com",
+				Name:      "Hot Pie",
+			}
+			return nil
+		}
+		return app.ErrNotFound
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		return app.ErrNotFound
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		WithURL("http://demo.test.fider.io/signin/verify?k=" + key).
+		Execute(handlers.VerifySignInKey(enum.EmailVerificationKindSignIn))
+
+	Expect(code).Equals(http.StatusForbidden)
+	ExpectHandler(&cmd.RegisterUser{}).CalledTimes(0)
+}
+
+func TestCompleteSignInProfileHandler_SignUpDisabled(t *testing.T) {
+	for _, tenantSetup := range []func(tenant *entity.Tenant){
+		func(tenant *entity.Tenant) { tenant.IsSignUpDisabled = true },
+		func(tenant *entity.Tenant) { tenant.IsPrivate = true },
+	} {
+		RegisterT(t)
+
+		key := "1234567890"
+		bus.AddHandler(func(ctx context.Context, q *query.GetVerificationByKey) error {
+			q.Result = &entity.EmailVerification{
+				Key:       q.Key,
+				Kind:      q.Kind,
+				ExpiresAt: time.Now().Add(5 * time.Minute),
+				Email:     "hot.pie@got.com",
+			}
+			return nil
+		})
+
+		bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+			return app.ErrNotFound
+		})
+
+		server := mock.NewServer()
+		tenantSetup(mock.DemoTenant)
+
+		code, _ := server.
+			OnTenant(mock.DemoTenant).
+			WithURL("http://demo.test.fider.io/signin/complete").
+			ExecutePost(handlers.CompleteSignInProfile(), fmt.Sprintf(`
+			{
+				"name": "Hot Pie",
+				"kind": %d,
+				"key": "%s"
+			}`, enum.EmailVerificationKindSignIn, key))
+
+		Expect(code).Equals(http.StatusForbidden)
+		ExpectHandler(&cmd.RegisterUser{}).CalledTimes(0)
+	}
+}
+
+func TestCompleteSignInProfileHandler_SignUpDisabled_Invitation(t *testing.T) {
+	RegisterT(t)
+
+	key := "1234567890"
+	var newUser *entity.User
+	bus.AddHandler(func(ctx context.Context, c *cmd.RegisterUser) error {
+		newUser = c.User
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetVerificationByKey) error {
+		Expect(q.Kind).Equals(enum.EmailVerificationKindUserInvitation)
+		q.Result = &entity.EmailVerification{
+			Key:       q.Key,
+			Kind:      q.Kind,
+			ExpiresAt: time.Now().Add(5 * time.Minute),
+			Email:     "hot.pie@got.com",
+		}
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		return app.ErrNotFound
+	})
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.SetKeyAsVerified) error {
+		return nil
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	code, response := server.
+		OnTenant(mock.DemoTenant).
+		WithURL("http://demo.test.fider.io/signin/complete").
+		ExecutePost(handlers.CompleteSignInProfile(), fmt.Sprintf(`
+		{
+			"name": "Hot Pie",
+			"kind": %d,
+			"key": "%s"
+		}`, enum.EmailVerificationKindUserInvitation, key))
+
+	Expect(code).Equals(http.StatusOK)
+	ExpectFiderAuthCookie(response, newUser)
+}
+
+func TestSignInByEmailWithNameHandler_SignUpDisabled_ExistingUser(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		q.Result = mock.JonSnow
+		return nil
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.SignInByEmailWithName(), `{ "email": "jon.snow@got.com", "name": "Jon Snow" }`)
+
+	// Same response as for unknown emails, the user lookup must not happen
+	Expect(code).Equals(http.StatusForbidden)
+	ExpectHandler(&query.GetUserByEmail{}).CalledTimes(0)
+}
+
+func TestResendSignInCodeHandler_SignUpDisabled_UnknownEmail(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		return app.ErrNotFound
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.CountRecentVerificationsByEmail) error {
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.SaveVerificationKey) error {
+		return nil
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.ResendSignInCode(), `{ "email": "new.user@got.com" }`)
+
+	Expect(code).Equals(http.StatusOK)
+	ExpectHandler(&cmd.SaveVerificationKey{}).CalledTimes(0)
+}
+
+func TestResendSignInCodeHandler_SignUpDisabled_ExistingUser(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		q.Result = mock.JonSnow
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.InvalidateVerificationsByEmail) error {
+		return nil
+	})
+
+	var saveKeyCmd *cmd.SaveVerificationKey
+	bus.AddHandler(func(ctx context.Context, q *query.CountRecentVerificationsByEmail) error {
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.SaveVerificationKey) error {
+		saveKeyCmd = c
+		return nil
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.ResendSignInCode(), `{ "email": "jon.snow@got.com" }`)
+
+	Expect(code).Equals(http.StatusOK)
+	Expect(saveKeyCmd.Request.GetEmail()).Equals("jon.snow@got.com")
+}
+
+func TestCompleteSignInProfileHandler_OtherVerificationKinds(t *testing.T) {
+	for _, kind := range []enum.EmailVerificationKind{enum.EmailVerificationKindSignUp, enum.EmailVerificationKindChangeEmail} {
+		RegisterT(t)
+
+		bus.AddHandler(func(ctx context.Context, q *query.GetVerificationByKey) error {
+			q.Result = &entity.EmailVerification{
+				Key:       q.Key,
+				Kind:      q.Kind,
+				ExpiresAt: time.Now().Add(5 * time.Minute),
+				Email:     "new.address@got.com",
+			}
+			return nil
+		})
+
+		bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+			return app.ErrNotFound
+		})
+
+		bus.AddHandler(func(ctx context.Context, c *cmd.RegisterUser) error {
+			return nil
+		})
+
+		server := mock.NewServer()
+		code, _ := server.
+			OnTenant(mock.DemoTenant).
+			WithURL("http://demo.test.fider.io/signin/complete").
+			ExecutePost(handlers.CompleteSignInProfile(), fmt.Sprintf(`
+			{
+				"name": "Hot Pie",
+				"kind": %d,
+				"key": "1234567890"
+			}`, kind))
+
+		Expect(code).Equals(http.StatusBadRequest)
+		ExpectHandler(&cmd.RegisterUser{}).CalledTimes(0)
+	}
+}
+
+func TestSignInByEmailWithNameHandler_EmailAuthNotAllowed(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		return app.ErrNotFound
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsEmailAuthAllowed = false
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.SignInByEmailWithName(), `{ "email": "new.user@got.com", "name": "New User" }`)
+
+	Expect(code).Equals(http.StatusForbidden)
+	ExpectHandler(&cmd.SaveVerificationKey{}).CalledTimes(0)
+}
+
+func TestVerifySignInCodeHandler_CorrectCode_NewUser_EmailAuthNotAllowed(t *testing.T) {
+	RegisterT(t)
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsEmailAuthAllowed = false
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetActiveVerificationByEmail) error {
+		q.Result = &entity.EmailVerification{
+			Email:     "new.user@got.com",
+			Name:      "New User",
+			Kind:      enum.EmailVerificationKindSignIn,
+			Key:       "some-long-link-key",
+			Code:      "123456",
+			CreatedAt: time.Now(),
+			ExpiresAt: time.Now().Add(15 * time.Minute),
+		}
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.IncrementVerificationAttempts) error {
+		c.Result = 1
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		return app.ErrNotFound
+	})
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.VerifySignInCode(), `{ "email": "new.user@got.com", "code": "123456" }`)
+
+	Expect(code).Equals(http.StatusForbidden)
+	ExpectHandler(&cmd.RegisterUser{}).CalledTimes(0)
+}
+
+func TestSignInByEmailHandler_TooManyCodes(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByEmail) error {
+		q.Result = mock.JonSnow
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.CountRecentVerificationsByEmail) error {
+		Expect(q.Email).Equals("jon.snow@got.com")
+		Expect(q.Kind).Equals(enum.EmailVerificationKindSignIn)
+		Expect(q.Since).TemporarilySimilar(time.Now().Add(-time.Hour), time.Second)
+		q.Result = 10
+		return nil
+	})
+
+	server := mock.NewServer()
+	code, response := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.SignInByEmail(), `{ "email": "jon.snow@got.com" }`)
+
+	Expect(code).Equals(http.StatusBadRequest)
+	Expect(response.Body.String()).ContainsSubstring("Too many sign-in codes")
+}
+
+func TestResendSignInCodeHandler_TooManyCodes(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.CountRecentVerificationsByEmail) error {
+		q.Result = 10
+		return nil
+	})
+
+	server := mock.NewServer()
+	code, response := server.
+		OnTenant(mock.DemoTenant).
+		ExecutePost(handlers.ResendSignInCode(), `{ "email": "jon.snow@got.com" }`)
+
+	Expect(code).Equals(http.StatusBadRequest)
+	Expect(response.Body.String()).ContainsSubstring("Too many sign-in codes")
 }

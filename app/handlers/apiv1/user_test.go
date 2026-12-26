@@ -41,6 +41,25 @@ func TestListUsersHandler(t *testing.T) {
 	Expect(query.Contains("users")).IsTrue()
 }
 
+func TestListUsersHandler_ClampsLimit(t *testing.T) {
+	RegisterT(t)
+
+	var searchUsers *query.SearchUsers
+	bus.AddHandler(func(ctx context.Context, q *query.SearchUsers) error {
+		searchUsers = q
+		return nil
+	})
+
+	status, response := mock.NewServer().
+		AsUser(mock.JonSnow).
+		WithURL("http://demo.test.fider.io/api/v1/users?limit=2000000000").
+		ExecuteAsJSON(apiv1.ListUsers())
+
+	Expect(status).Equals(http.StatusOK)
+	Expect(searchUsers.Limit).Equals(100)
+	Expect(response.Int32("limit")).Equals(100)
+}
+
 func TestCreateUser_ExistingEmail(t *testing.T) {
 	RegisterT(t)
 
@@ -187,4 +206,105 @@ func TestCreateUser_NewUser(t *testing.T) {
 	Expect(status).Equals(http.StatusOK)
 	theOtherUserID := query.Int32("id")
 	Expect(theOtherUserID).Equals(userID)
+}
+
+func TestDeleteUserHandler(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
+		q.Result = mock.AryaStark
+		return nil
+	})
+
+	var deleteCmd *cmd.DeleteUser
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteUser) error {
+		deleteCmd = c
+		return nil
+	})
+
+	code, _ := mock.NewServer().
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		AddParam("userID", mock.AryaStark.ID).
+		Execute(apiv1.DeleteUser())
+
+	Expect(code).Equals(http.StatusOK)
+	Expect(deleteCmd.UserID).Equals(mock.AryaStark.ID)
+}
+
+func TestDeleteUserHandler_NotFound(t *testing.T) {
+	RegisterT(t)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
+		return app.ErrNotFound
+	})
+
+	var deleteCmd *cmd.DeleteUser
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteUser) error {
+		deleteCmd = c
+		return nil
+	})
+
+	code, _ := mock.NewServer().
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		AddParam("userID", 999).
+		Execute(apiv1.DeleteUser())
+
+	Expect(code).Equals(http.StatusNotFound)
+	Expect(deleteCmd).IsNil()
+}
+
+func TestDeleteUserHandler_Forbidden(t *testing.T) {
+	RegisterT(t)
+
+	var deleteCmd *cmd.DeleteUser
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteUser) error {
+		deleteCmd = c
+		return nil
+	})
+
+	testCases := []struct {
+		user   *entity.User
+		target int
+	}{
+		{mock.AryaStark, mock.JonSnow.ID}, // non-admin
+		{mock.JonSnow, mock.JonSnow.ID},   // self
+	}
+
+	for _, tc := range testCases {
+		code, _ := mock.NewServer().
+			OnTenant(mock.DemoTenant).
+			AsUser(tc.user).
+			AddParam("userID", tc.target).
+			Execute(apiv1.DeleteUser())
+
+		Expect(code).Equals(http.StatusForbidden)
+	}
+	Expect(deleteCmd).IsNil()
+}
+
+func TestDeleteUserHandler_Administrator(t *testing.T) {
+	RegisterT(t)
+
+	otherAdmin := &entity.User{ID: 42, Tenant: mock.DemoTenant, Role: enum.RoleAdministrator}
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
+		q.Result = otherAdmin
+		return nil
+	})
+
+	var deleteCmd *cmd.DeleteUser
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteUser) error {
+		deleteCmd = c
+		return nil
+	})
+
+	code, _ := mock.NewServer().
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		AddParam("userID", otherAdmin.ID).
+		Execute(apiv1.DeleteUser())
+
+	Expect(code).Equals(http.StatusBadRequest)
+	Expect(deleteCmd).IsNil()
 }

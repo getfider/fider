@@ -22,7 +22,7 @@ func TestUserStorage_GetByID(t *testing.T) {
 	ctx := SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
 
-	userByID := &query.GetUserByID{UserID: 1}
+	userByID := &query.GetUserByID{UserID: 1, TenantID: demoTenant.ID}
 	err := bus.Dispatch(ctx, userByID)
 	Expect(err).IsNil()
 	Expect(userByID.Result.ID).Equals(int(1))
@@ -33,6 +33,27 @@ func TestUserStorage_GetByID(t *testing.T) {
 	Expect(userByID.Result.Providers).HasLen(1)
 	Expect(userByID.Result.Providers[0].UID).Equals("FB1234")
 	Expect(userByID.Result.Providers[0].Name).Equals("facebook")
+}
+
+// TestUserStorage_GetByID_WrongTenant proves that a globally valid user ID paired with a
+// different tenant ID resolves to "not found". This is the database-predicate guard that
+// independently prevents cross-tenant user resolution.
+func TestUserStorage_GetByID_WrongTenant(t *testing.T) {
+	ctx := SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	// Jon Snow (id 1) belongs to the demo tenant. Ask for him under the avengers tenant.
+	userByID := &query.GetUserByID{UserID: jonSnow.ID, TenantID: avengersTenant.ID}
+	err := bus.Dispatch(ctx, userByID)
+	Expect(errors.Cause(err)).Equals(app.ErrNotFound)
+	Expect(userByID.Result).IsNil()
+
+	// Sanity check: the same user resolves correctly under his own tenant.
+	userByID = &query.GetUserByID{UserID: jonSnow.ID, TenantID: demoTenant.ID}
+	err = bus.Dispatch(ctx, userByID)
+	Expect(err).IsNil()
+	Expect(userByID.Result.ID).Equals(jonSnow.ID)
+	Expect(userByID.Result.Tenant.ID).Equals(demoTenant.ID)
 }
 
 func TestUserStorage_GetByEmail_Error(t *testing.T) {
@@ -142,7 +163,7 @@ func TestUserStorage_Register_WhiteSpaceEmail(t *testing.T) {
 	err := bus.Dispatch(demoTenantCtx, &cmd.RegisterUser{User: user})
 	Expect(err).IsNil()
 
-	getUser := &query.GetUserByID{UserID: user.ID}
+	getUser := &query.GetUserByID{UserID: user.ID, TenantID: demoTenant.ID}
 	err = bus.Dispatch(demoTenantCtx, getUser)
 	Expect(err).IsNil()
 
@@ -201,7 +222,7 @@ func TestUserStorage_RegisterProvider(t *testing.T) {
 	})
 	Expect(err).IsNil()
 
-	getUser := &query.GetUserByID{UserID: 1}
+	getUser := &query.GetUserByID{UserID: 1, TenantID: demoTenant.ID}
 	err = bus.Dispatch(demoTenantCtx, getUser)
 	Expect(err).IsNil()
 
@@ -235,6 +256,57 @@ func TestUserStorage_UpdateSettings(t *testing.T) {
 	Expect(err).IsNil()
 	Expect(getUser.Result.Name).Equals("Jon Stark")
 	Expect(getUser.Result.AvatarBlobKey).Equals("jon.png")
+}
+
+func TestUserStorage_UpdateCurrentUser_DeletesReplacedAvatar(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	deleted := []string{}
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteBlob) error {
+		deleted = append(deleted, c.Key)
+		return nil
+	})
+
+	jon := *jonSnow
+	jon.AvatarBlobKey = "avatars/old.png"
+	ctx := withUser(jonSnowCtx, &jon)
+
+	// Same key: nothing to clean up
+	err := bus.Dispatch(ctx, &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeCustom, Avatar: &dto.ImageUpload{BlobKey: "avatars/old.png"}})
+	Expect(err).IsNil()
+	Expect(deleted).HasLen(0)
+
+	// New upload replaces the old file
+	err = bus.Dispatch(ctx, &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeCustom, Avatar: &dto.ImageUpload{BlobKey: "avatars/new.png"}})
+	Expect(err).IsNil()
+	Expect(deleted).Equals([]string{"avatars/old.png"})
+
+	// Removing the avatar deletes the file too
+	jon.AvatarBlobKey = "avatars/new.png"
+	err = bus.Dispatch(ctx, &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeLetter, Avatar: &dto.ImageUpload{BlobKey: "avatars/new.png", Remove: true}})
+	Expect(err).IsNil()
+	Expect(deleted).Equals([]string{"avatars/old.png", "avatars/new.png"})
+
+	// Keys outside avatars/ are never deleted
+	jon.AvatarBlobKey = "logos/not-an-avatar.png"
+	err = bus.Dispatch(ctx, &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeLetter, Avatar: &dto.ImageUpload{Remove: true}})
+	Expect(err).IsNil()
+	Expect(deleted).HasLen(2)
+}
+
+func TestUserStorage_UpdateCurrentUser_AvatarDeleteFailureIsIgnored(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteBlob) error {
+		return errors.New("storage unavailable")
+	})
+
+	jon := *jonSnow
+	jon.AvatarBlobKey = "avatars/old.png"
+	err := bus.Dispatch(withUser(jonSnowCtx, &jon), &cmd.UpdateCurrentUser{Name: "Jon", AvatarType: enum.AvatarTypeLetter, Avatar: &dto.ImageUpload{Remove: true}})
+	Expect(err).IsNil()
 }
 
 func TestUserStorage_ChangeRole(t *testing.T) {
@@ -301,16 +373,19 @@ func TestUserStorage_DefaultUserSettings(t *testing.T) {
 	Expect(err).IsNil()
 
 	Expect(getSettings.Result).Equals(map[string]string{
-		enum.NotificationEventNewPost.UserSettingsKeyName:      enum.NotificationEventNewPost.DefaultSettingValue,
-		enum.NotificationEventMention.UserSettingsKeyName:      enum.NotificationEventMention.DefaultSettingValue,
-		enum.NotificationEventNewComment.UserSettingsKeyName:   enum.NotificationEventNewComment.DefaultSettingValue,
-		enum.NotificationEventChangeStatus.UserSettingsKeyName: enum.NotificationEventChangeStatus.DefaultSettingValue,
+		enum.NotificationEventNewPost.UserSettingsKeyName:          enum.NotificationEventNewPost.DefaultSettingValue,
+		enum.NotificationEventMention.UserSettingsKeyName:          enum.NotificationEventMention.DefaultSettingValue,
+		enum.NotificationEventNewComment.UserSettingsKeyName:       enum.NotificationEventNewComment.DefaultSettingValue,
+		enum.NotificationEventChangeStatus.UserSettingsKeyName:     enum.NotificationEventChangeStatus.DefaultSettingValue,
+		enum.NotificationEventAwaitingApproval.UserSettingsKeyName: enum.NotificationEventAwaitingApproval.DefaultSettingValue,
 	})
 
 	err = bus.Dispatch(aryaStarkCtx, getSettings)
 	Expect(err).IsNil()
 	Expect(getSettings.Result).Equals(map[string]string{
 		enum.NotificationEventChangeStatus.UserSettingsKeyName: enum.NotificationEventChangeStatus.DefaultSettingValue,
+		enum.NotificationEventMention.UserSettingsKeyName:      enum.NotificationEventMention.DefaultSettingValue,
+		enum.NotificationEventNewComment.UserSettingsKeyName:   enum.NotificationEventNewComment.DefaultSettingValue,
 	})
 }
 
@@ -333,6 +408,8 @@ func TestUserStorage_SaveGetUserSettings(t *testing.T) {
 	Expect(firstSettings.Result).Equals(map[string]string{
 		enum.NotificationEventNewPost.UserSettingsKeyName:      "0",
 		enum.NotificationEventChangeStatus.UserSettingsKeyName: "1",
+		enum.NotificationEventMention.UserSettingsKeyName:      enum.NotificationEventMention.DefaultSettingValue,
+		enum.NotificationEventNewComment.UserSettingsKeyName:   enum.NotificationEventNewComment.DefaultSettingValue,
 	})
 
 	err = bus.Dispatch(aryaStarkCtx, &cmd.UpdateCurrentUserSettings{Settings: nil})
@@ -349,18 +426,38 @@ func TestUserStorage_Delete(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
 
-	err := bus.Dispatch(jonSnowCtx, &cmd.DeleteCurrentUser{})
+	var deletedBlob string
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteBlob) error {
+		deletedBlob = c.Key
+		return nil
+	})
+
+	_, err := trx.Execute("UPDATE users SET avatar_type = $1, avatar_bkey = 'avatars/arya.png' WHERE id = $2", enum.AvatarTypeCustom, aryaStark.ID)
 	Expect(err).IsNil()
 
-	getByEmail := &query.GetUserByEmail{Email: "jon.snow@got.com"}
+	err = bus.Dispatch(jonSnowCtx, &cmd.DeleteUser{UserID: aryaStark.ID})
+	Expect(err).IsNil()
+
+	getByEmail := &query.GetUserByEmail{Email: "arya.stark@got.com"}
 	err = bus.Dispatch(jonSnowCtx, getByEmail)
 	Expect(errors.Cause(err)).Equals(app.ErrNotFound)
-	Expect(getByEmail.Result).IsNil()
 
-	getByID := &query.GetUserByID{UserID: jonSnow.ID}
+	getByID := &query.GetUserByID{UserID: aryaStark.ID, TenantID: aryaStark.Tenant.ID}
 	err = bus.Dispatch(jonSnowCtx, getByID)
 	Expect(errors.Cause(err)).Equals(app.ErrNotFound)
-	Expect(getByID.Result).IsNil()
+
+	var avatarType enum.AvatarType
+	var avatarBlobKey string
+	Expect(trx.Scalar(&avatarType, "SELECT avatar_type FROM users WHERE id = $1", aryaStark.ID)).IsNil()
+	Expect(trx.Scalar(&avatarBlobKey, "SELECT avatar_bkey FROM users WHERE id = $1", aryaStark.ID)).IsNil()
+	Expect(avatarType).Equals(enum.AvatarTypeLetter)
+	Expect(avatarBlobKey).Equals("")
+	Expect(deletedBlob).Equals("avatars/arya.png")
+
+	getJon := &query.GetUserByID{UserID: jonSnow.ID, TenantID: jonSnow.Tenant.ID}
+	err = bus.Dispatch(jonSnowCtx, getJon)
+	Expect(err).IsNil()
+	Expect(getJon.Result).Equals(jonSnow)
 }
 
 func TestUserStorage_APIKey(t *testing.T) {
@@ -406,7 +503,7 @@ func TestUserStorage_BlockUser(t *testing.T) {
 	defer TeardownDatabaseTest()
 
 	userID := 1
-	getUser := &query.GetUserByID{UserID: userID}
+	getUser := &query.GetUserByID{UserID: userID, TenantID: demoTenant.ID}
 
 	err := bus.Dispatch(demoTenantCtx, getUser)
 	Expect(err).IsNil()
@@ -419,4 +516,62 @@ func TestUserStorage_BlockUser(t *testing.T) {
 	err = bus.Dispatch(demoTenantCtx, &cmd.UnblockUser{UserID: userID}, getUser)
 	Expect(err).IsNil()
 	Expect(getUser.Result.Status).Equals(enum.UserActive)
+}
+
+func TestUserStorage_RotateUserSecurityStamp(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	getJon := &query.GetUserByID{UserID: 1, TenantID: demoTenant.ID}
+	getArya := &query.GetUserByID{UserID: 2, TenantID: demoTenant.ID}
+	err := bus.Dispatch(demoTenantCtx, getJon, getArya)
+	Expect(err).IsNil()
+	jonBefore, aryaBefore := getJon.Result.SecurityStamp, getArya.Result.SecurityStamp
+
+	err = bus.Dispatch(demoTenantCtx, &cmd.RotateUserSecurityStamp{UserID: 1}, getJon, getArya)
+	Expect(err).IsNil()
+	Expect(getJon.Result.SecurityStamp).NotEquals(jonBefore)
+	Expect(getArya.Result.SecurityStamp).Equals(aryaBefore)
+}
+
+func TestUserStorage_SearchUsers_ByLevel(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	search := func(roles ...string) []string {
+		q := &query.SearchUsers{Roles: roles}
+		err := bus.Dispatch(demoTenantCtx, q)
+		Expect(err).IsNil()
+		Expect(q.TotalCount).Equals(len(q.Result))
+		names := make([]string, len(q.Result))
+		for i, u := range q.Result {
+			names[i] = u.Name
+		}
+		return names
+	}
+
+	// Jon is an administrator, Arya and Sansa are visitors
+	err := bus.Dispatch(demoTenantCtx, &cmd.TrustUser{UserID: 2})
+	Expect(err).IsNil()
+
+	Expect(search("administrator")).Equals([]string{"Jon Snow"})
+	Expect(search("visitor")).Equals([]string{"Arya Stark", "Sansa Stark"})
+	Expect(search("trusted")).Equals([]string{"Arya Stark"})
+	Expect(search("member")).Equals([]string{"Sansa Stark"})
+	Expect(search("blocked")).Equals([]string{})
+
+	err = bus.Dispatch(demoTenantCtx, &cmd.BlockUser{UserID: 3})
+	Expect(err).IsNil()
+
+	Expect(search("member")).Equals([]string{})
+	Expect(search("blocked")).Equals([]string{"Sansa Stark"})
+	Expect(search("visitor")).Equals([]string{"Arya Stark", "Sansa Stark"})
+	Expect(search("administrator", "blocked")).Equals([]string{"Jon Snow", "Sansa Stark"})
+
+	// A blocked administrator only shows up as blocked
+	err = bus.Dispatch(demoTenantCtx, &cmd.BlockUser{UserID: 1})
+	Expect(err).IsNil()
+
+	Expect(search("administrator")).Equals([]string{})
+	Expect(search("blocked")).Equals([]string{"Jon Snow", "Sansa Stark"})
 }

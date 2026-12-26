@@ -1,6 +1,7 @@
 package postgres_test
 
 import (
+	"context"
 	"os"
 	"testing"
 	"time"
@@ -186,6 +187,20 @@ func TestPostStorage_SearchEnglishPosts_PartialMatch(t *testing.T) {
 	Expect(slugs["authorization-rules"]).IsTrue()
 }
 
+func TestPostStorage_SearchChinesePosts_WordInsideTitle(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	_, err := trx.Execute("INSERT INTO posts (title, slug, number, description, created_at, tenant_id, user_id, status, is_approved, language) VALUES ('有中文路径下无法使用', 'cjk-post', 1, '说明', $1, 1, 1, 0, true, 'simple')", time.Now())
+	Expect(err).IsNil()
+
+	search := &query.SearchPosts{Query: "中文"}
+	err = bus.Dispatch(demoTenantCtx, search)
+	Expect(err).IsNil()
+	Expect(search.Result).HasLen(1)
+	Expect(search.Result[0].Slug).Equals("cjk-post")
+}
+
 func TestPostStorage_SearchEnglishPosts_CaseInsensitive(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
@@ -366,6 +381,130 @@ func TestPostStorage_AddDeleteComment(t *testing.T) {
 	err = bus.Dispatch(jonSnowCtx, commentByID)
 	Expect(err).Equals(app.ErrNotFound)
 	Expect(commentByID.Result).IsNil()
+}
+
+func TestPostStorage_AddReplyComment(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	newPost := &cmd.AddNewPost{Title: "My new post", Description: "with this description"}
+	err := bus.Dispatch(jonSnowCtx, newPost)
+	Expect(err).IsNil()
+
+	parent := &cmd.AddNewComment{Post: newPost.Result, Content: "Parent"}
+	err = bus.Dispatch(jonSnowCtx, parent)
+	Expect(err).IsNil()
+	Expect(parent.Result.ParentID).IsNil()
+
+	reply := &cmd.AddNewComment{Post: newPost.Result, ParentID: &parent.Result.ID, Content: "Reply"}
+	err = bus.Dispatch(aryaStarkCtx, reply)
+	Expect(err).IsNil()
+	Expect(*reply.Result.ParentID).Equals(parent.Result.ID)
+
+	commentByID := &query.GetCommentByID{CommentID: reply.Result.ID}
+	err = bus.Dispatch(jonSnowCtx, commentByID)
+	Expect(err).IsNil()
+	Expect(*commentByID.Result.ParentID).Equals(parent.Result.ID)
+
+	commentsByPost := &query.GetCommentsByPost{Post: newPost.Result}
+	err = bus.Dispatch(jonSnowCtx, commentsByPost)
+	Expect(err).IsNil()
+	Expect(commentsByPost.Result).HasLen(2)
+	Expect(*commentsByPost.Result[0].ParentID).Equals(parent.Result.ID)
+	Expect(commentsByPost.Result[1].ParentID).IsNil()
+
+	// Deleting the parent keeps the reply, which the UI shows under a "deleted" placeholder
+	err = bus.Dispatch(jonSnowCtx, &cmd.DeleteComment{CommentID: parent.Result.ID})
+	Expect(err).IsNil()
+
+	err = bus.Dispatch(jonSnowCtx, commentsByPost)
+	Expect(err).IsNil()
+	Expect(commentsByPost.Result).HasLen(1)
+	Expect(commentsByPost.Result[0].ID).Equals(reply.Result.ID)
+	Expect(*commentsByPost.Result[0].ParentID).Equals(parent.Result.ID)
+}
+
+func TestPostStorage_AddReplyComment_ParentFromOtherTenant(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	demoPost := &cmd.AddNewPost{Title: "My new post", Description: "with this description"}
+	err := bus.Dispatch(jonSnowCtx, demoPost)
+	Expect(err).IsNil()
+
+	demoComment := &cmd.AddNewComment{Post: demoPost.Result, Content: "Demo comment"}
+	err = bus.Dispatch(jonSnowCtx, demoComment)
+	Expect(err).IsNil()
+
+	avengersPost := &cmd.AddNewPost{Title: "Avengers post", Description: "with this description"}
+	err = bus.Dispatch(tonyStarkCtx, avengersPost)
+	Expect(err).IsNil()
+
+	// The composite (parent_id, tenant_id) foreign key rejects a parent from another tenant
+	reply := &cmd.AddNewComment{Post: avengersPost.Result, ParentID: &demoComment.Result.ID, Content: "Sneaky reply"}
+	err = bus.Dispatch(tonyStarkCtx, reply)
+	Expect(err).IsNotNil()
+	Expect(err.Error()).ContainsSubstring("comments_parent_id_fkey")
+}
+
+func TestPostStorage_GetCommentByID_WithPostID(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	post1 := &cmd.AddNewPost{Title: "My first post", Description: "with this description"}
+	post2 := &cmd.AddNewPost{Title: "My second post", Description: "with this description"}
+	bus.MustDispatch(jonSnowCtx, post1, post2)
+
+	addNewComment := &cmd.AddNewComment{Post: post1.Result, Content: "Comment #1"}
+	bus.MustDispatch(aryaStarkCtx, addNewComment)
+
+	commentByID := &query.GetCommentByID{CommentID: addNewComment.Result.ID, PostID: post1.Result.ID}
+	err := bus.Dispatch(demoTenantCtx, commentByID)
+	Expect(err).IsNil()
+	Expect(commentByID.Result.ID).Equals(addNewComment.Result.ID)
+
+	commentByID = &query.GetCommentByID{CommentID: addNewComment.Result.ID, PostID: post2.Result.ID}
+	err = bus.Dispatch(demoTenantCtx, commentByID)
+	Expect(errors.Cause(err)).Equals(app.ErrNotFound)
+	Expect(commentByID.Result).IsNil()
+
+	commentByID = &query.GetCommentByID{CommentID: addNewComment.Result.ID}
+	err = bus.Dispatch(demoTenantCtx, commentByID)
+	Expect(err).IsNil()
+	Expect(commentByID.Result.ID).Equals(addNewComment.Result.ID)
+}
+
+// Fetching a single comment relies on GetPostByNumber hiding posts that the caller can't see
+func TestPostStorage_GetPostByNumber_HiddenPostsForCommentLookup(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	newPost := &cmd.AddNewPost{Title: "My new post", Description: "with this description"}
+	bus.MustDispatch(sansaStarkCtx, newPost)
+	bus.MustDispatch(sansaStarkCtx, &cmd.AddNewComment{Post: newPost.Result, Content: "Comment #1"})
+
+	_, err := trx.Execute("UPDATE posts SET is_approved = false WHERE id = $1", newPost.Result.ID)
+	Expect(err).IsNil()
+
+	for _, ctx := range []context.Context{demoTenantCtx, aryaStarkCtx} {
+		postByNumber := &query.GetPostByNumber{Number: newPost.Result.Number}
+		err = bus.Dispatch(ctx, postByNumber)
+		Expect(errors.Cause(err)).Equals(app.ErrNotFound)
+	}
+
+	for _, ctx := range []context.Context{sansaStarkCtx, jonSnowCtx} {
+		postByNumber := &query.GetPostByNumber{Number: newPost.Result.Number}
+		err = bus.Dispatch(ctx, postByNumber)
+		Expect(err).IsNil()
+	}
+
+	bus.MustDispatch(jonSnowCtx, &cmd.SetPostResponse{Post: newPost.Result, Text: "Declined", Status: enum.PostDeleted})
+
+	for _, ctx := range []context.Context{demoTenantCtx, aryaStarkCtx, sansaStarkCtx, jonSnowCtx} {
+		postByNumber := &query.GetPostByNumber{Number: newPost.Result.Number}
+		err = bus.Dispatch(ctx, postByNumber)
+		Expect(errors.Cause(err)).Equals(app.ErrNotFound)
+	}
 }
 
 func TestPostStorage_AddAndGet_DifferentTenants(t *testing.T) {
@@ -611,7 +750,13 @@ func TestPostStorage_SetResponse_AsDeleted(t *testing.T) {
 	err := bus.Dispatch(jonSnowCtx, newPost)
 	Expect(err).IsNil()
 
+	bus.MustDispatch(jonSnowCtx, &cmd.AddNewNotification{User: aryaStark, Title: "New comment", Link: "/posts/1", PostID: newPost.Result.ID})
+
 	bus.MustDispatch(jonSnowCtx, &cmd.SetPostResponse{Post: newPost.Result, Text: "Spam!", Status: enum.PostDeleted})
+
+	activeNotifications := &query.GetActiveNotifications{}
+	bus.MustDispatch(aryaStarkCtx, activeNotifications)
+	Expect(activeNotifications.Result).HasLen(0)
 
 	postByID := &query.GetPostByID{PostID: newPost.Result.ID}
 	err = bus.Dispatch(aryaStarkCtx, postByID)

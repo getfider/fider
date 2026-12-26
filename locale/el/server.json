@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "κατάργηση συνδρομής",
   "email.greetings": "Γεια σας!",
   "email.new_mention.text": "Ο χρήστης <strong>{userName}</strong> σας ανέφερε στο <strong>{title} ({postLink})</strong>.",
+  "email.new_reply.text": "Ο χρήστης <strong>{userName}</strong> απάντησε στο σχόλιό σας στο <strong>{title} ({postLink})</strong>.",
+  "email.new_post_approval.text": "Ο χρήστης <strong>{userName}</strong> δημιούργησε μια νέα ανάρτηση προς έγκριση: <strong>{title} ({postLink})</strong>.",
+  "email.new_comment_approval.text": "Ο χρήστης <strong>{userName}</strong> άφησε ένα σχόλιο που χρειάζεται έγκριση στο <strong>{title} ({postLink})</strong>.",
   "email.greetings_name": "Γεια σας, {name}!",
   "email.operation_confirmation": "Κάντε κλικ στον παρακάτω σύνδεσμο για να επιβεβαιώσετε αυτή τη λειτουργία.",
   "email.footer.noreply": "Αυτό το email στάλθηκε από μια διεύθυνση που δεν λαμβάνει email. Παρακαλώ μην απαντήσετε σε αυτό το μήνυμα.",
@@ -74,5 +77,8 @@
   "email.delete_account_requested.scheduled": "Η διαγραφή έχει προγραμματιστεί για <strong>{scheduledAt}</strong>. Μόλις εκτελεστεί, δεν μπορεί να αναιρεθεί.",
   "email.delete_account_requested.cancel": "Δεν το ζητήσατε αυτό ή αλλάξατε γνώμη; Χρησιμοποιήστε τον παρακάτω σύνδεσμο για να ακυρώσετε τη διαγραφή πριν από τότε:",
   "email.delete_account_completed.subject": "Ο ιστότοπός σας στο Fider {tenantName} έχει διαγραφεί",
-  "email.delete_account_completed.text": "Ο ιστότοπός σας Fider <strong>{tenantName}</strong> ({subdomain}) και όλα τα δεδομένα του έχουν πλέον διαγραφεί οριστικά. Δεν είναι δυνατή η αναίρεση αυτής της ενέργειας."
+  "email.delete_account_completed.text": "Ο ιστότοπός σας Fider <strong>{tenantName}</strong> ({subdomain}) και όλα τα δεδομένα του έχουν πλέον διαγραφεί οριστικά. Δεν είναι δυνατή η αναίρεση αυτής της ενέργειας.",
+  "validation.custom.maximagepixels": "Οι διαστάσεις της εικόνας είναι πολύ μεγάλες. Παρακαλώ ανεβάστε μια εικόνα με χαμηλότερη ανάλυση.",
+  "validation.custom.imageprocessingbusy": "Ο διακομιστής επεξεργάζεται άλλες εικόνες. Δοκιμάστε ξανά σε λίγο.",
+  "validation.custom.invalidreplyparent": "Δεν μπορείτε να απαντήσετε σε αυτό το σχόλιο."
 }

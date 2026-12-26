@@ -14,6 +14,11 @@ type UnblockUser struct {
 	UserID int
 }
 
+// RotateUserSecurityStamp invalidates every auth token issued to the user
+type RotateUserSecurityStamp struct {
+	UserID int
+}
+
 type UntrustUser struct {
 	UserID int
 }
@@ -22,7 +27,8 @@ type RegenerateAPIKey struct {
 	Result string
 }
 
-type DeleteCurrentUser struct {
+type DeleteUser struct {
+	UserID int
 }
 
 type ChangeUserRole struct {

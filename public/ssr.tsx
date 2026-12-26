@@ -2,7 +2,7 @@
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { Fider, FiderContext } from "./services/fider"
-import { DevBanner, ReadOnlyNotice } from "./components"
+import { AppShell, DevBanner, ReadOnlyNotice } from "./components"
 
 import { activateI18NSync } from "./services"
 import { I18nProvider } from "@lingui/react"
@@ -29,6 +29,8 @@ const messages: { [key: string]: any } = {
   tr: require(`../locale/tr/client`),
   ar: require(`../locale/ar/client`),
   fa: require(`../locale/fa/client`),
+  cs: require(`../locale/cs/client`),
+  ko: require(`../locale/ko/client`),
 }
 
 // ESBuild doesn't support Dynamic Imports, so we need to map them statically
@@ -53,7 +55,8 @@ const pages: { [key: string]: any } = {
 
 function ssrRender(url: string, args: any) {
   const fider = Fider.initialize({ ...args })
-  const i18n = activateI18NSync(fider.currentLocale, messages[fider.currentLocale].messages)
+  // Fall back to English rather than crashing SSR when a locale is registered elsewhere but missing from the map above
+  const i18n = activateI18NSync(fider.currentLocale, (messages[fider.currentLocale] ?? messages.en).messages)
   const component = pages[fider.session.page]?.default
   if (!component) {
     throw new Error(`Page not found: ${fider.session.page}`)
@@ -66,7 +69,7 @@ function ssrRender(url: string, args: any) {
       <FiderContext.Provider value={fider}>
         <DevBanner />
         <ReadOnlyNotice />
-        {React.createElement(component, args.props)}
+        <AppShell page={fider.session.page}>{React.createElement(component, args.props)}</AppShell>
       </FiderContext.Provider>
     </I18nProvider>
   )

@@ -3,16 +3,34 @@ import "./PostDetails.scss"
 import React, { useState, useEffect, useCallback } from "react"
 
 import { Comment, Post, Tag, Vote, CurrentUser, PostStatus } from "@fider/models"
-import { actions, cache, clearUrlHash, Failure, Fider, notify, timeAgo } from "@fider/services"
+import { actions, cache, classSet, clearUrlHash, Failure, Fider, navigator as fiderNavigator, notify, timeAgo } from "@fider/services"
 import IconDuplicate from "@fider/assets/images/heroicons-duplicate.svg"
 import { i18n } from "@lingui/core"
 import IconRSS from "@fider/assets/images/heroicons-rss.svg"
 import IconPencil from "@fider/assets/images/heroicons-pencil-alt.svg"
 import IconChat from "@fider/assets/images/heroicons-chat-alt-2.svg"
+import IconDotsHorizontal from "@fider/assets/images/heroicons-dots-horizontal.svg"
+import IconPlus from "@fider/assets/images/heroicons-plus.svg"
+import IconCheck from "@fider/assets/images/heroicons-check.svg"
 
-import { ResponseDetails, Button, UserName, Moment, Markdown, Input, Form, Icon, Avatar, PoweredByFider, RSSModal, ResponseLozenge } from "@fider/components"
+import {
+  ResponseDetails,
+  Button,
+  UserName,
+  Moment,
+  Markdown,
+  Input,
+  Form,
+  Icon,
+  Avatar,
+  PoweredByFider,
+  RSSModal,
+  ResponseLozenge,
+  Dropdown,
+} from "@fider/components"
 import { CommentInput } from "@fider/pages/ShowPost/components/CommentInput"
 import { ShowComment } from "@fider/pages/ShowPost/components/ShowComment"
+import { groupThreads } from "@fider/pages/ShowPost/components/groupThreads"
 import { VoteSection } from "@fider/pages/ShowPost/components/VoteSection"
 import CommentEditor from "@fider/components/common/form/CommentEditor"
 
@@ -29,11 +47,12 @@ import { ActionButton } from "@fider/pages/ShowPost/components/ActionButton"
 import { t } from "@lingui/macro"
 import { useFider } from "@fider/hooks"
 import { useAttachments } from "@fider/hooks/useAttachments"
-import { FollowButton } from "@fider/pages/ShowPost/components/FollowButton"
 
 interface PostDetailsProps {
   postNumber: number
   onDataChanged?: () => void
+  // Called after the post is deleted or declined; without it, go home
+  onPostRemoved?: () => void
   // Optional initial data for SSR
   initialPost?: Post
   initialSubscribed?: boolean
@@ -53,11 +72,13 @@ const canEditPost = (user: CurrentUser, post: Post) => {
 }
 
 const PostMetaInfo = ({ post, locale }: { post: Post; locale: string }) => (
-  <HStack spacing={2} align="center">
-    <Avatar user={post.user} size="small" />
-    <span className="text-sm text-gray-600">
-      <Trans id="showpost.postedby">Posted by</Trans> <UserName user={post.user} />
-    </span>
+  <HStack spacing={0} align="center" className="flex-wrap gap-2">
+    <HStack spacing={2} align="center">
+      <Avatar user={post.user} size="small" />
+      <span className="text-sm text-gray-600">
+        <Trans id="showpost.postedby">Posted by</Trans> <UserName user={post.user} />
+      </span>
+    </HStack>
     <span className="text-sm text-gray-400">•</span>
     <Moment className="text-sm text-gray-600" locale={locale} date={post.createdAt} />
     <span className="text-sm text-gray-400">•</span>
@@ -70,6 +91,8 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
   const [post, setPost] = useState<Post | null>(props.initialPost || null)
   const [subscribed, setSubscribed] = useState(props.initialSubscribed || false)
   const [comments, setComments] = useState<Comment[]>(props.initialComments || [])
+  // The thread with an open reply box. `key` remounts the box so a new @mention prefill applies.
+  const [replyingTo, setReplyingTo] = useState<{ threadId: number; mention?: string; key: number } | undefined>(undefined)
   const [tags, setTags] = useState<Tag[]>(props.initialTags || [])
   const [votes, setVotes] = useState<Vote[]>(props.initialVotes || [])
   const [loading, setLoading] = useState(!props.initialPost)
@@ -137,6 +160,12 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
     fetchData()
   }, [props.postNumber, props.initialPost])
 
+  // Replies always go to the top-level comment; replying to a reply prefills an @mention of its author
+  const startReply = (threadId: number, replyTo?: Comment) => {
+    const mentionsSomeoneElse = replyTo && !(Fider.session.isAuthenticated && replyTo.user.id === Fider.session.user.id)
+    setReplyingTo({ threadId, mention: mentionsSomeoneElse ? `@[${replyTo.user.name}] ` : undefined, key: Date.now() })
+  }
+
   const handleHashChange = useCallback(
     (e?: Event) => {
       const hash = window.location.hash
@@ -175,7 +204,6 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
   useEffect(() => {
     const showSuccess = cache.session.get("POST_CREATED_SUCCESS")
     const showModeration = cache.session.get("POST_CREATED_MODERATION")
-    const showCommentModeration = cache.session.get("COMMENT_CREATED_MODERATION")
 
     if (showSuccess) {
       cache.session.remove("POST_CREATED_SUCCESS")
@@ -185,11 +213,6 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
     if (showModeration) {
       cache.session.remove("POST_CREATED_MODERATION")
       notify.success(t({ id: "showpost.moderation.postsuccess", message: "Your idea is awaiting moderation 📝" }))
-    }
-
-    if (showCommentModeration) {
-      cache.session.remove("COMMENT_CREATED_MODERATION")
-      notify.success(t({ id: "showpost.moderation.commentsuccess", message: "Your comment is awaiting moderation 📝" }))
     }
   }, [])
 
@@ -204,6 +227,17 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
       setComments(commentsResult.data)
     }
   }
+
+  // Comment mutations update in place: navigator.reload() would remount the page and drop the post overlay
+  const refreshComments = async () => {
+    const result = await actions.getComments(props.postNumber)
+    if (result.ok) {
+      setComments(result.data)
+    }
+    props.onDataChanged?.()
+  }
+
+  const postRemoved = () => (props.onPostRemoved ? props.onPostRemoved() : fiderNavigator.goHome())
 
   const handleResponded = async () => {
     setShowResponseModal(false)
@@ -221,6 +255,7 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
         ...post,
         title: newTitle,
         description: newDescription,
+        isApproved: result.data.isApproved,
       })
       notify.success(<Trans id="showpost.save.success">Post updated successfully</Trans>)
       props.onDataChanged?.() // Notify parent that data changed
@@ -256,7 +291,8 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
     const result = await actions.approvePost(post.id)
     if (result.ok) {
       notify.success(<Trans id="showpost.moderation.approved">Post approved successfully</Trans>)
-      setTimeout(() => location.reload(), 1500)
+      await refreshPost()
+      props.onDataChanged?.()
     } else {
       notify.error(<Trans id="showpost.moderation.approveerror">Failed to approve post</Trans>)
     }
@@ -267,7 +303,7 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
     const result = await actions.declinePost(post.id)
     if (result.ok) {
       notify.success(<Trans id="showpost.moderation.declined">Post declined successfully</Trans>)
-      setTimeout(() => location.reload(), 1500)
+      postRemoved()
     } else {
       notify.error(<Trans id="showpost.moderation.declineerror">Failed to decline post</Trans>)
     }
@@ -275,7 +311,7 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
 
   const onActionSelected = (action: "copy" | "delete" | "status" | "feed" | "edit") => () => {
     if (action === "copy") {
-      navigator.clipboard.writeText(window.location.href)
+      window.navigator.clipboard.writeText(window.location.href)
       notify.success(<Trans id="showpost.copylink.success">Link copied to clipboard</Trans>)
     } else if (action === "delete") {
       setShowDeleteModal(true)
@@ -285,6 +321,15 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
       startEdit()
     } else if (action == "feed") {
       setIsRSSModalOpen(true)
+    }
+  }
+
+  const toggleSubscription = async () => {
+    if (!post) return
+    const action = subscribed ? actions.unsubscribe : actions.subscribe
+    const response = await action(post.number)
+    if (response.ok) {
+      setSubscribed(!subscribed)
     }
   }
 
@@ -299,6 +344,30 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
       </div>
     )
   }
+
+  const menuItems = [
+    Fider.session.isAuthenticated && canEditPost(Fider.session.user, post) && (
+      <Dropdown.ListItem key="edit" icon={IconPencil} onClick={onActionSelected("edit")}>
+        <Trans id="action.edit">Edit</Trans>
+      </Dropdown.ListItem>
+    ),
+    Fider.session.isAuthenticated && Fider.session.user.isCollaborator && (
+      <Dropdown.ListItem key="status" icon={IconChat} onClick={onActionSelected("status")}>
+        <Trans id="action.respond">Update Status</Trans>
+      </Dropdown.ListItem>
+    ),
+    Fider.session.tenant.isFeedEnabled && (
+      <Dropdown.ListItem key="feed" icon={IconRSS} onClick={onActionSelected("feed")}>
+        <Trans id="action.commentsfeed">Comment Feed</Trans>
+      </Dropdown.ListItem>
+    ),
+    canDeletePost() && [
+      <Dropdown.Divider key="divider" />,
+      <Dropdown.ListItem key="delete" icon={IconTrash} onClick={onActionSelected("delete")}>
+        <Trans id="action.delete">Delete</Trans>
+      </Dropdown.ListItem>,
+    ],
+  ].filter(Boolean)
 
   return (
     <div className="p-show-post">
@@ -320,7 +389,19 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
                 <Input field="title" maxLength={100} value={newTitle} onChange={setNewTitle} />
               </Form>
             ) : (
-              <h1 className="p-show-post__title">{post.title}</h1>
+              <HStack justify="between" align="start">
+                <h1 className="p-show-post__title">{post.title}</h1>
+                {menuItems.length > 0 && (
+                  <Dropdown
+                    position="left"
+                    variant="primary"
+                    ariaLabel={i18n._({ id: "action.more", message: "More actions" })}
+                    renderHandle={<Icon sprite={IconDotsHorizontal} width="24" height="24" />}
+                  >
+                    {menuItems}
+                  </Dropdown>
+                )}
+              </HStack>
             )}
 
             {/* Posted by info with status */}
@@ -432,33 +513,13 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
                   <Trans id="action.copylink">Copy link</Trans>
                 </ActionButton>
 
-                {Fider.session.isAuthenticated && canEditPost(Fider.session.user, post) && (
-                  <ActionButton icon={IconPencil} onClick={onActionSelected("edit")}>
-                    <Trans id="action.edit">Edit</Trans>
-                  </ActionButton>
-                )}
-
-                {Fider.session.isAuthenticated && Fider.session.user.isCollaborator && (
-                  <ActionButton icon={IconChat} onClick={onActionSelected("status")}>
-                    <Trans id="action.respond">Update Status</Trans>
-                  </ActionButton>
-                )}
-
-                {Fider.session.tenant.isFeedEnabled && (
-                  <ActionButton icon={IconRSS} onClick={onActionSelected("feed")}>
-                    <Trans id="action.commentsfeed">Comment Feed</Trans>
-                  </ActionButton>
-                )}
-
-                {canDeletePost() && (
-                  <ActionButton icon={IconTrash} onClick={onActionSelected("delete")} variant="danger">
-                    <Trans id="action.delete">Delete</Trans>
-                  </ActionButton>
-                )}
-
                 <div className="flex-grow" />
 
-                <FollowButton post={post} subscribed={subscribed} />
+                {Fider.session.isAuthenticated && (
+                  <ActionButton icon={subscribed ? IconCheck : IconPlus} onClick={toggleSubscription} disabled={Fider.isReadOnly}>
+                    {subscribed ? <Trans id="label.following">Following</Trans> : <Trans id="label.follow">Follow</Trans>}
+                  </ActionButton>
+                )}
               </HStack>
             </div>
           )}
@@ -482,7 +543,7 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
           </HStack>
 
           {/* Comment Input at top */}
-          <CommentInput post={post} />
+          <CommentInput post={post} onCommentAdded={refreshComments} />
 
           {/* Response Details - First discussion item */}
           {post.response && <ResponseDetails status={post.status} response={post.response} />}
@@ -490,8 +551,56 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
           {/* Comments List */}
           {comments.length > 0 && (
             <VStack spacing={4}>
-              {comments.map((c) => (
-                <ShowComment key={c.id} post={post} comment={c} highlighted={highlightedComment === c.id} />
+              {groupThreads(comments).map((thread) => (
+                <div
+                  key={thread.id}
+                  className={classSet({
+                    "c-comment-thread": true,
+                    "c-comment-thread--threaded": !!thread.root && (thread.replies.length > 0 || replyingTo?.threadId === thread.id),
+                  })}
+                >
+                  {thread.root ? (
+                    <ShowComment
+                      post={post}
+                      comment={thread.root}
+                      highlighted={highlightedComment === thread.root.id}
+                      onChanged={refreshComments}
+                      onReply={() => startReply(thread.id)}
+                    />
+                  ) : (
+                    <div className="c-comment-deleted text-sm text-muted">
+                      <Trans id="showpost.comment.deleted">This comment was deleted</Trans>
+                    </div>
+                  )}
+                  {(thread.replies.length > 0 || replyingTo?.threadId === thread.id) && (
+                    <VStack spacing={4} className="c-comment-replies">
+                      {thread.replies.map((c) => (
+                        <ShowComment
+                          key={c.id}
+                          post={post}
+                          comment={c}
+                          highlighted={highlightedComment === c.id}
+                          onChanged={refreshComments}
+                          // A thread whose top-level comment was deleted is closed
+                          onReply={thread.root ? () => startReply(thread.id, c) : undefined}
+                        />
+                      ))}
+                      {replyingTo?.threadId === thread.id && (
+                        <CommentInput
+                          key={replyingTo.key}
+                          post={post}
+                          parentId={thread.id}
+                          initialValue={replyingTo.mention}
+                          onCancel={() => setReplyingTo(undefined)}
+                          onCommentAdded={() => {
+                            setReplyingTo(undefined)
+                            refreshComments()
+                          }}
+                        />
+                      )}
+                    </VStack>
+                  )}
+                </div>
               ))}
             </VStack>
           )}
@@ -505,7 +614,7 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
 
       {/* Modals */}
       <RSSModal isOpen={isRSSModalOpen} onClose={hideRSSModal} url={`${fider.settings.baseURL}/feed/posts/${post.number}.atom`} />
-      <DeletePostModal onModalClose={() => setShowDeleteModal(false)} showModal={showDeleteModal} post={post} />
+      <DeletePostModal onModalClose={() => setShowDeleteModal(false)} onDeleted={postRemoved} showModal={showDeleteModal} post={post} />
       {Fider.session.isAuthenticated && Fider.session.user.isCollaborator && (
         <ResponseModal onCloseModal={() => setShowResponseModal(false)} showModal={showResponseModal} post={post} onResponded={handleResponded} />
       )}

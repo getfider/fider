@@ -1,4 +1,4 @@
-@use "~@fider/assets/styles/variables.scss" as *;
+@use "@fider/assets/styles/variables.scss" as *;
 
 .c-multi-image-uploader {
   padding-top: spacing(2);
@@ -6,6 +6,7 @@
     display: flex;
     flex-wrap: wrap;
     .c-image-upload {
+      margin-bottom: 0;
       margin-inline-end: 10px;
     }
   }

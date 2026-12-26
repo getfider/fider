@@ -3,7 +3,6 @@ import "./ShowPost.page.scss"
 import React from "react"
 
 import { Comment, Post, Tag, Vote } from "@fider/models"
-import { Header, PoweredByFider } from "@fider/components"
 import { PostDetails } from "@fider/components/PostDetails"
 
 interface ShowPostPageProps {
@@ -18,7 +17,6 @@ interface ShowPostPageProps {
 export default function ShowPostPage(props: ShowPostPageProps) {
   return (
     <>
-      <Header />
       <div id="p-show-post" className="page container">
         <PostDetails
           postNumber={props.post.number}
@@ -29,7 +27,6 @@ export default function ShowPostPage(props: ShowPostPageProps) {
           initialVotes={props.votes}
           initialAttachments={props.attachments}
         />
-        <PoweredByFider slot="show-post" className="mt-3" />
       </div>
     </>
   )

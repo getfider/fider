@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "取消訂閱",
   "email.greetings": "您好！",
   "email.new_mention.text": "<strong>{userName}</strong> 在 <strong>{title} ({postLink})</strong> 中提及了您。",
+  "email.new_reply.text": "<strong>{userName}</strong> 回覆了您在 <strong>{title} ({postLink})</strong> 中的留言。",
+  "email.new_post_approval.text": "<strong>{userName}</strong> 建立了一篇待審核的新貼文：<strong>{title} ({postLink})</strong>。",
+  "email.new_comment_approval.text": "<strong>{userName}</strong> 在 <strong>{title} ({postLink})</strong> 中發表了一則待審核的留言。",
   "email.greetings_name": "您好，{name}！",
   "email.operation_confirmation": "請點擊下方連結以確認此操作。",
   "email.footer.noreply": "此電子郵件由僅限通知的地址傳送，無法接受回覆。請勿回覆此郵件。",
@@ -76,5 +79,8 @@
   "email.delete_account_requested.scheduled": "刪除操作已排程在<strong>{scheduledAt}</strong>執行。一旦執行，將無法撤銷。",
   "email.delete_account_requested.cancel": "如果您沒有提出刪除請求，或改變了主意，請使用以下連結在此之前取消刪除：",
   "email.delete_account_completed.subject": "您的 Fider 網站 {tenantName} 已刪除",
-  "email.delete_account_completed.text": "您的 Fider 網站 <strong>{tenantName}</strong> ({subdomain}) 及其所有資料已永久刪除。此操作無法撤銷。"
+  "email.delete_account_completed.text": "您的 Fider 網站 <strong>{tenantName}</strong> ({subdomain}) 及其所有資料已永久刪除。此操作無法撤銷。",
+  "validation.custom.maximagepixels": "圖片尺寸過大，請上傳解析度較低的圖片。",
+  "validation.custom.imageprocessingbusy": "伺服器正忙於處理其他圖片，請稍後再試。",
+  "validation.custom.invalidreplyparent": "您無法回覆此評論。"
 }

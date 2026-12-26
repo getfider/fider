@@ -5,7 +5,7 @@ import IconArrowLeft from "@fider/assets/images/heroicons-arrowleft.svg"
 
 import React, { useEffect, useState, useRef } from "react"
 import { Post, Tag, PostStatus } from "@fider/models"
-import { Markdown, Hint, PoweredByFider, Icon, Header, Button } from "@fider/components"
+import { Markdown, Hint, PoweredByFider, Icon, Button, FreePlanLimitNotice } from "@fider/components"
 import { PostsContainer } from "./components/PostsContainer"
 import { useFider, usePostOverlay } from "@fider/hooks"
 import { HStack, VStack } from "@fider/components/layout"
@@ -56,6 +56,14 @@ const HomePage = (props: HomePageProps) => {
     basePath: "/",
     onPostClosed: (postNumber) => postsContainerRef.current?.updateSinglePost(postNumber),
   })
+
+  useEffect(() => {
+    // The header lives outside this page (AppShell) and survives navigation; make it inert while
+    // the modal is open and always clear it on unmount (creating a post navigates away mid-modal)
+    const header = document.getElementById("c-header")
+    header?.toggleAttribute("inert", isShareFeedbackOpen && !fider.isReadOnly)
+    return () => header?.removeAttribute("inert")
+  }, [isShareFeedbackOpen])
 
   useEffect(() => {
     // If we're showing the share feedback, make sure we clear the show pending flag (for draft posts)
@@ -129,7 +137,7 @@ What can we do better? This is the place for you to vote, discuss and share idea
         onClose={() => setIsShareFeedbackOpen(false)}
       />
       <div>
-        <Header hasInert={isShareFeedbackOpen && !fider.isReadOnly} />
+        <FreePlanLimitNotice countPerStatus={props.countPerStatus} />
         <div
           id="p-home"
           className="page container"
@@ -178,7 +186,14 @@ What can we do better? This is the place for you to vote, discuss and share idea
                 </span>
               </HStack>
             </Button>
-            <PostDetails postNumber={selectedPostId} onDataChanged={() => setIsPostDirty(true)} />
+            <PostDetails
+              postNumber={selectedPostId}
+              onDataChanged={() => setIsPostDirty(true)}
+              onPostRemoved={() => {
+                postsContainerRef.current?.removePost(selectedPostId)
+                handleCloseOverlay()
+              }}
+            />
           </div>
         )}
       </div>

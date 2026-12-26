@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "me désabonner",
   "email.greetings": "Bonjour !",
   "email.new_mention.text": "<strong>{userName}</strong> vous a mentionné dans <strong>{title} ({postLink})</strong>.",
+  "email.new_reply.text": "<strong>{userName}</strong> a répondu à votre commentaire sur <strong>{title} ({postLink})</strong>.",
+  "email.new_post_approval.text": "<strong>{userName}</strong> a créé une nouvelle publication à approuver : <strong>{title} ({postLink})</strong>.",
+  "email.new_comment_approval.text": "<strong>{userName}</strong> a laissé un commentaire à approuver sur <strong>{title} ({postLink})</strong>.",
   "email.greetings_name": "Bonjour, {name} !",
   "email.operation_confirmation": "Cliquez sur le lien ci-dessous pour confirmer cette action.",
   "email.footer.noreply": "Cet e-mail a été envoyé à partir d'une adresse automatique qui ne peut pas recevoir d'e-mail. Veuillez ne pas répondre à ce message.",
@@ -74,5 +77,8 @@
   "email.delete_account_requested.scheduled": "La suppression est programmée pour le <strong>{scheduledAt}</strong>. Une fois exécutée, elle ne peut être annulée.",
   "email.delete_account_requested.cancel": "Vous n'avez pas demandé cela ou vous avez changé d'avis ? Utilisez le lien ci-dessous pour annuler la suppression avant cette date :",
   "email.delete_account_completed.subject": "Votre site Fider {tenantName} a été supprimé",
-  "email.delete_account_completed.text": "Votre site Fider <strong>{tenantName}</strong> ({subdomain}) et toutes ses données ont été définitivement supprimés. Cette action est irréversible."
+  "email.delete_account_completed.text": "Votre site Fider <strong>{tenantName}</strong> ({subdomain}) et toutes ses données ont été définitivement supprimés. Cette action est irréversible.",
+  "validation.custom.maximagepixels": "Les dimensions de l'image sont trop élevées. Veuillez télécharger une image de résolution inférieure.",
+  "validation.custom.imageprocessingbusy": "Le serveur est occupé à traiter d'autres images. Veuillez réessayer dans quelques instants.",
+  "validation.custom.invalidreplyparent": "Vous ne pouvez pas répondre à ce commentaire."
 }
