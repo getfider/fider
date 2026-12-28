@@ -223,18 +223,32 @@ func countPostPerStatus(ctx context.Context, q *query.CountPostPerStatus) error 
 
 		type dbStatusCount struct {
 			Status enum.PostStatus `db:"status"`
+			Total  int             `db:"total"`
 			Count  int             `db:"count"`
 		}
 
 		q.Result = make(map[enum.PostStatus]int)
+		q.Total = 0
 		stats := []*dbStatusCount{}
-		err := trx.Select(&stats, "SELECT status, COUNT(*) AS count FROM posts WHERE tenant_id = $1 GROUP BY status", tenant.ID)
+		err := trx.Select(&stats, fmt.Sprintf(`
+			SELECT p.status, COUNT(*) AS total, COUNT(*) FILTER (WHERE %s) AS count
+			FROM posts p
+			WHERE p.tenant_id = $1 AND p.status != $2
+			GROUP BY p.status`, approvedOrOwnPosts(user)), tenant.ID, enum.PostDeleted)
 		if err != nil {
 			return errors.Wrap(err, "failed to count posts per status")
 		}
 
+		isStaff := user != nil && user.IsCollaborator()
 		for _, v := range stats {
-			q.Result[v.Status] = v.Count
+			if isStaff {
+				q.Total += v.Total
+			} else {
+				q.Total += v.Count
+			}
+			if v.Count > 0 {
+				q.Result[v.Status] = v.Count
+			}
 		}
 		return nil
 	})
@@ -542,6 +556,15 @@ func querySinglePost(ctx context.Context, trx *dbx.Trx, query string, args ...an
 	return post.ToModel(ctx), nil
 }
 
+// approvedOrOwnPosts is the condition for the posts a user sees when no moderation filter is applied:
+// approved posts, plus their own posts that are still waiting for approval
+func approvedOrOwnPosts(user *entity.User) string {
+	if user != nil {
+		return fmt.Sprintf("(p.is_approved = true OR p.user_id = %d)", user.ID)
+	}
+	return "p.is_approved = true"
+}
+
 func buildPostQuery(user *entity.User, filter string, moderationFilter string) string {
 	tagCondition := `AND tags.is_public = true`
 	if user != nil && user.IsCollaborator() {
@@ -566,12 +589,8 @@ func buildPostQuery(user *entity.User, filter string, moderationFilter string) s
 			approvalFilter = " AND p.is_approved = true"
 		}
 		// If moderationFilter is neither "pending" nor "approved", show all posts (no filter)
-	} else if user != nil {
-		// Regular authenticated users can see approved posts + their own unapproved posts
-		approvalFilter = fmt.Sprintf(" AND (p.is_approved = true OR p.user_id = %d)", user.ID)
 	} else {
-		// Anonymous users can only see approved posts
-		approvalFilter = " AND p.is_approved = true"
+		approvalFilter = " AND " + approvedOrOwnPosts(user)
 	}
 
 	combinedFilter := filter + approvalFilter
@@ -595,12 +614,8 @@ func buildSinglePostQuery(user *entity.User, filter string) string {
 	if user != nil && user.IsCollaborator() {
 		// Collaborators can view any post (for moderation purposes)
 		approvalFilter = ""
-	} else if user != nil {
-		// Regular authenticated users can see approved posts + their own unapproved posts
-		approvalFilter = fmt.Sprintf(" AND (p.is_approved = true OR p.user_id = %d)", user.ID)
 	} else {
-		// Anonymous users can only see approved posts
-		approvalFilter = " AND p.is_approved = true"
+		approvalFilter = " AND " + approvedOrOwnPosts(user)
 	}
 
 	combinedFilter := filter + approvalFilter

@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -61,6 +62,54 @@ func TestPostStorage_GetAll(t *testing.T) {
 	Expect(search10.Result[0].Slug).Equals("add-twitter-integration")
 	Expect(search0.Result).HasLen(0)
 }
+
+func TestPostStorage_CountPostPerStatus_MatchesVisiblePosts(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	for i, p := range []struct {
+		userID   int
+		status   enum.PostStatus
+		approved bool
+	}{
+		{jonSnow.ID, enum.PostOpen, true},
+		{aryaStark.ID, enum.PostOpen, false},
+		{jonSnow.ID, enum.PostPlanned, true},
+		{aryaStark.ID, enum.PostPlanned, false},
+		{aryaStark.ID, enum.PostStarted, false},
+		{jonSnow.ID, enum.PostDeleted, true},
+	} {
+		_, err := trx.Execute(`INSERT INTO posts (title, slug, number, description, created_at, tenant_id, user_id, status, is_approved, language)
+			VALUES ('post', $1, $2, '', $3, $4, $5, $6, $7, 'english')`, fmt.Sprintf("post-%d", i+1), i+1, time.Now(), demoTenant.ID, p.userID, p.status, p.approved)
+		Expect(err).IsNil()
+	}
+
+	approvedOnly := map[enum.PostStatus]int{enum.PostOpen: 1, enum.PostPlanned: 1}
+	withAryaPending := map[enum.PostStatus]int{enum.PostOpen: 2, enum.PostPlanned: 2, enum.PostStarted: 1}
+
+	for _, tc := range []struct {
+		ctx      context.Context
+		expected map[enum.PostStatus]int
+		total    int
+	}{
+		{demoTenantCtx, approvedOnly, 2},
+		{sansaStarkCtx, approvedOnly, 2},
+		{aryaStarkCtx, withAryaPending, 5},
+		{jonSnowCtx, approvedOnly, 5},
+	} {
+		count := &query.CountPostPerStatus{}
+		Expect(bus.Dispatch(tc.ctx, count)).IsNil()
+		Expect(count.Result).Equals(tc.expected)
+		Expect(count.Total).Equals(tc.total)
+
+		for _, status := range []enum.PostStatus{enum.PostOpen, enum.PostPlanned, enum.PostStarted} {
+			search := &query.SearchPosts{Limit: "all", Statuses: []enum.PostStatus{status}}
+			Expect(bus.Dispatch(tc.ctx, search)).IsNil()
+			Expect(search.Result).HasLen(count.Result[status])
+		}
+	}
+}
+
 func TestPostStorage_SearchGermanPosts(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
