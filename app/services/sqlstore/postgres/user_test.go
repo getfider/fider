@@ -518,6 +518,30 @@ func TestUserStorage_BlockUser(t *testing.T) {
 	Expect(getUser.Result.Status).Equals(enum.UserActive)
 }
 
+func TestUserStorage_OwnerCannotBeBlockedOrDemotedByOthers(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	// Jon (id 1) is the owner; make Arya a second administrator
+	_, err := trx.Execute("UPDATE users SET role = $1 WHERE id = $2", enum.RoleAdministrator, aryaStark.ID)
+	Expect(err).IsNil()
+
+	err = bus.Dispatch(aryaStarkCtx, &cmd.BlockUser{UserID: jonSnow.ID})
+	Expect(errors.Cause(err)).Equals(app.ErrForbidden)
+
+	err = bus.Dispatch(aryaStarkCtx, &cmd.ChangeUserRole{UserID: jonSnow.ID, Role: enum.RoleVisitor})
+	Expect(errors.Cause(err)).Equals(app.ErrForbidden)
+
+	getJon := &query.GetUserByID{UserID: jonSnow.ID, TenantID: demoTenant.ID}
+	Expect(bus.Dispatch(demoTenantCtx, getJon)).IsNil()
+	Expect(getJon.Result.Status).Equals(enum.UserActive)
+	Expect(getJon.Result.Role).Equals(enum.RoleAdministrator)
+
+	// The owner can still act on other users
+	Expect(bus.Dispatch(jonSnowCtx, &cmd.ChangeUserRole{UserID: aryaStark.ID, Role: enum.RoleCollaborator})).IsNil()
+	Expect(bus.Dispatch(jonSnowCtx, &cmd.BlockUser{UserID: aryaStark.ID})).IsNil()
+}
+
 func TestUserStorage_RotateUserSecurityStamp(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()

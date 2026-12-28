@@ -14,12 +14,6 @@ func BlockUser() web.HandlerFunc {
 			return c.NotFound()
 		}
 
-		if isOwner, err := isProtectedOwner(c, userID); err != nil {
-			return c.Failure(err)
-		} else if isOwner {
-			return c.Forbidden()
-		}
-
 		err = bus.Dispatch(c, &cmd.BlockUser{UserID: userID})
 		if err != nil {
 			return c.Failure(err)

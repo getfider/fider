@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/getfider/fider/app"
 	"github.com/getfider/fider/app/handlers"
 	"github.com/getfider/fider/app/models/cmd"
 	"github.com/getfider/fider/app/models/entity"
@@ -129,71 +130,40 @@ func TestCancelTenantDeletionByOwner_OwnerCancels(t *testing.T) {
 	Expect(cancelled.TenantID).Equals(mock.DemoTenant.ID)
 }
 
-// otherAdmin is an administrator who isn't the account owner.
-func otherAdmin() *entity.User {
-	return &entity.User{ID: 3, Name: "Other Admin", Tenant: mock.DemoTenant, Role: enum.RoleAdministrator, Status: enum.UserActive}
-}
-
-func TestChangeRoleHandler_CannotDemoteOwner(t *testing.T) {
+// The owner check lives in storage (see postgres ensureNotOwner); handlers must turn its
+// app.ErrForbidden into a 403 and stop.
+func TestChangeRoleHandler_OwnerProtectedByStorage(t *testing.T) {
 	RegisterT(t)
-	ownerIs(mock.JonSnow)
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
 		q.Result = mock.JonSnow
 		return nil
 	})
-	changed := false
 	bus.AddHandler(func(ctx context.Context, c *cmd.ChangeUserRole) error {
-		changed = true
-		return nil
+		return app.ErrForbidden
 	})
 
 	code, _ := mock.NewServer().
 		OnTenant(mock.DemoTenant).
-		AsUser(otherAdmin()).
+		AsUser(mock.AryaStark).
 		AddParam("role", enum.RoleVisitor).
 		ExecutePost(handlers.ChangeUserRole(), fmt.Sprintf(`{ "userID": %d }`, mock.JonSnow.ID))
 
 	Expect(code).Equals(http.StatusForbidden)
-	Expect(changed).IsFalse()
 }
 
-func TestBlockUserHandler_CannotBlockOwner(t *testing.T) {
+func TestBlockUserHandler_OwnerProtectedByStorage(t *testing.T) {
 	RegisterT(t)
-	ownerIs(mock.JonSnow)
 
-	blocked := false
 	bus.AddHandler(func(ctx context.Context, c *cmd.BlockUser) error {
-		blocked = true
-		return nil
+		return app.ErrForbidden
 	})
 
 	code, _ := mock.NewServer().
 		OnTenant(mock.DemoTenant).
-		AsUser(otherAdmin()).
+		AsUser(mock.AryaStark).
 		AddParam("userID", mock.JonSnow.ID).
 		Execute(handlers.BlockUser())
 
 	Expect(code).Equals(http.StatusForbidden)
-	Expect(blocked).IsFalse()
-}
-
-func TestBlockUserHandler_BlocksOtherUsers(t *testing.T) {
-	RegisterT(t)
-	ownerIs(mock.JonSnow)
-
-	var blocked *cmd.BlockUser
-	bus.AddHandler(func(ctx context.Context, c *cmd.BlockUser) error {
-		blocked = c
-		return nil
-	})
-
-	code, _ := mock.NewServer().
-		OnTenant(mock.DemoTenant).
-		AsUser(otherAdmin()).
-		AddParam("userID", mock.AryaStark.ID).
-		Execute(handlers.BlockUser())
-
-	Expect(code).Equals(http.StatusOK)
-	Expect(blocked.UserID).Equals(mock.AryaStark.ID)
 }
