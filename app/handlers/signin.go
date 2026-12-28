@@ -31,7 +31,7 @@ func SignInPage() web.HandlerFunc {
 			})
 		}
 
-		return c.Redirect(c.BaseURL())
+		return c.RedirectTo("/")
 	}
 }
 
@@ -381,7 +381,7 @@ func VerifySignInKey(kind enum.EmailVerificationKind) web.HandlerFunc {
 					}
 
 					webutil.AddAuthUserCookie(c, user)
-					return c.Redirect(c.BaseURL())
+					return c.RedirectTo("/")
 				}
 
 				// Otherwise, show profile completion page
@@ -405,7 +405,7 @@ func VerifySignInKey(kind enum.EmailVerificationKind) web.HandlerFunc {
 
 		webutil.AddAuthUserCookie(c, userByEmail.Result)
 
-		return c.Redirect(c.BaseURL())
+		return c.RedirectTo("/")
 	}
 }
 

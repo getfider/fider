@@ -1,7 +1,7 @@
 import React from "react"
 import { Trans } from "@lingui/react/macro"
 import { useFider } from "@fider/hooks"
-import { Message } from "./common"
+import { Link, Message } from "./common"
 
 const FREE_PLAN_POST_LIMIT = 250
 
@@ -24,9 +24,9 @@ export const FreePlanLimitNotice = (props: FreePlanLimitNoticeProps) => {
     <Message alignment="center" type="success">
       <Trans id="freeplan.limit.notice">
         Nice work, you&apos;ve got 250 posts! It also means you&apos;ve reached the limit of our free plan.{" "}
-        <a className="text-link" href="/admin/billing">
+        <Link className="text-link" href="/admin/billing">
           Please head to billing and switch-up to the Pro plan
-        </a>
+        </Link>
         . Thanks
       </Trans>
     </Message>

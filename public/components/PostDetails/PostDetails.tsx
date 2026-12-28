@@ -3,7 +3,7 @@ import "./PostDetails.scss"
 import React, { useState, useEffect, useCallback } from "react"
 
 import { Comment, Post, Tag, Vote, CurrentUser, PostStatus } from "@fider/models"
-import { actions, cache, classSet, clearUrlHash, Failure, Fider, navigator as fiderNavigator, notify, timeAgo } from "@fider/services"
+import { actions, cache, classSet, clearUrlHash, Failure, Fider, navigator as fiderNavigator, notify, resolveHref, timeAgo } from "@fider/services"
 import IconDuplicate from "@fider/assets/images/heroicons-duplicate.svg"
 import { i18n } from "@lingui/core"
 import IconRSS from "@fider/assets/images/heroicons-rss.svg"
@@ -120,9 +120,9 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
       setLoading(true)
       try {
         const [postResponse, commentsResult, tagsResult] = await Promise.all([
-          fetch(`/api/v1/posts/${props.postNumber}`).then((r) => r.json()),
-          fetch(`/api/v1/posts/${props.postNumber}/comments`).then((r) => r.json()),
-          fetch(`/api/v1/tags`).then((r) => r.json()),
+          fetch(resolveHref(`/api/v1/posts/${props.postNumber}`)).then((r) => r.json()),
+          fetch(resolveHref(`/api/v1/posts/${props.postNumber}/comments`)).then((r) => r.json()),
+          fetch(resolveHref(`/api/v1/tags`)).then((r) => r.json()),
         ])
 
         if (postResponse) {
@@ -141,7 +141,7 @@ export const PostDetails: React.FC<PostDetailsProps> = (props) => {
         // Fetch subscription status if authenticated
         if (Fider.session.isAuthenticated) {
           try {
-            const subResponse = await fetch(`/api/v1/posts/${props.postNumber}/subscription`)
+            const subResponse = await fetch(resolveHref(`/api/v1/posts/${props.postNumber}/subscription`))
             if (subResponse.ok) {
               const subData = await subResponse.json()
               setSubscribed(subData.subscribed || false)

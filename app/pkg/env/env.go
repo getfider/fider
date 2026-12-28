@@ -194,6 +194,8 @@ func Reload() {
 		}
 
 		mustBeSet("BASE_URL")
+		// A trailing slash would give "//" in every URL built from BASE_URL
+		Config.BaseURL = strings.TrimRight(Config.BaseURL, "/")
 
 		_, err := url.Parse(Config.BaseURL)
 		if err != nil {

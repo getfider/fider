@@ -4,7 +4,7 @@ import IconCheckCircle from "@fider/assets/images/heroicons-check-circle.svg"
 
 import React, { useState, useCallback } from "react"
 import { Post, Tag } from "@fider/models"
-import { Button, Icon, ResponseLozenge, ShowTag, Moment } from "@fider/components"
+import { Button, Icon, Link, ResponseLozenge, ShowTag, Moment } from "@fider/components"
 import { VStack, HStack } from "@fider/components/layout"
 import { useFider, usePostOverlay } from "@fider/hooks"
 import { actions } from "@fider/services"
@@ -50,7 +50,7 @@ const RoadmapPost = (props: { post: Post; tags: Tag[]; status: string; onPostCli
   }
 
   return (
-    <a href={`/posts/${props.post.number}/${props.post.slug}`} className="c-roadmap-post-link" onClick={handleClick}>
+    <Link href={`/posts/${props.post.number}/${props.post.slug}`} className="c-roadmap-post-link" onClick={handleClick}>
       <VStack className="c-roadmap-post w-full" spacing={2}>
         <HStack spacing={2} align="start" className="w-full">
           <h3 className="c-roadmap-post__title text-break">{props.post.title}</h3>
@@ -78,7 +78,7 @@ const RoadmapPost = (props: { post: Post; tags: Tag[]; status: string; onPostCli
           </span>
         )}
       </VStack>
-    </a>
+    </Link>
   )
 }
 
@@ -272,11 +272,11 @@ const RoadmapUpsell = () => {
           <Trans id="roadmap.upsell.description">Upgrade to Pro to unlock your Roadmap</Trans>
         </p>
         {showBillingCta && (
-          <a href="/admin/billing">
+          <Link href="/admin/billing">
             <Button variant="primary" size="large">
               <Trans id="roadmap.upsell.billing">Upgrade to PRO</Trans>
             </Button>
-          </a>
+          </Link>
         )}
       </VStack>
     </div>

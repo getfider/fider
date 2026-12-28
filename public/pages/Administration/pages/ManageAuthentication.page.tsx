@@ -3,7 +3,7 @@ import React from "react"
 import { Button, OAuthProviderLogo, Icon, Toggle, Form } from "@fider/components"
 import { OAuthConfig, OAuthProviderOption } from "@fider/models"
 import { OAuthForm } from "../components/OAuthForm"
-import { actions, notify, Fider, Failure } from "@fider/services"
+import { actions, notify, Fider, Failure, resolveHref } from "@fider/services"
 import { AdminBasePage } from "../components/AdminBasePage"
 
 import IconPlay from "@fider/assets/images/heroicons-play.svg"
@@ -52,7 +52,7 @@ export default class ManageAuthenticationPage extends AdminBasePage<ManageAuthen
 
   private startTest = async (provider: string) => {
     const redirect = `${Fider.settings.baseURL}/oauth/${provider}/echo`
-    window.open(`/oauth/${provider}?redirect=${redirect}`, "oauth-test", "width=1100,height=600,status=no,menubar=no")
+    window.open(resolveHref(`/oauth/${provider}?redirect=${redirect}`), "oauth-test", "width=1100,height=600,status=no,menubar=no")
   }
 
   private cancel = async () => {

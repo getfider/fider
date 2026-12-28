@@ -304,7 +304,7 @@ func TestVerifySignInKeyHandler_CorrectKey_ExistingUser(t *testing.T) {
 		Execute(handlers.VerifySignInKey(enum.EmailVerificationKindSignIn))
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(response.Header().Get("Location")).Equals("http://demo.test.fider.io")
+	Expect(response.Header().Get("Location")).Equals("/")
 
 	ExpectFiderAuthCookie(response, mock.JonSnow)
 }
@@ -347,7 +347,7 @@ func TestVerifySignInKeyHandler_RecentlyUsedKey_ShouldAllowReuse(t *testing.T) {
 		Execute(handlers.VerifySignInKey(enum.EmailVerificationKindSignIn))
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(response.Header().Get("Location")).Equals("http://demo.test.fider.io")
+	Expect(response.Header().Get("Location")).Equals("/")
 
 	ExpectFiderAuthCookie(response, mock.JonSnow)
 }
@@ -441,7 +441,7 @@ func TestVerifySignInKeyHandler_CorrectKey_NewUser_WithName(t *testing.T) {
 		Execute(handlers.VerifySignInKey(enum.EmailVerificationKindSignIn))
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(response.Header().Get("Location")).Equals("http://demo.test.fider.io")
+	Expect(response.Header().Get("Location")).Equals("/")
 	Expect(registeredUser).IsNotNil()
 	ExpectFiderAuthCookie(response, registeredUser)
 }
@@ -528,7 +528,7 @@ func TestVerifySignInKeyHandler_PrivateTenant_SignInRequest_RegisteredUser(t *te
 		Execute(handlers.VerifySignInKey(enum.EmailVerificationKindSignIn))
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(response.Header().Get("Location")).Equals("http://demo.test.fider.io")
+	Expect(response.Header().Get("Location")).Equals("/")
 	Expect(verified).IsTrue()
 }
 
@@ -581,7 +581,7 @@ func TestVerifySignInKeyHandler_PrivateTenant_InviteRequest_ExistingUser(t *test
 		Execute(handlers.VerifySignInKey(enum.EmailVerificationKindUserInvitation))
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(response.Header().Get("Location")).Equals("http://demo.test.fider.io")
+	Expect(response.Header().Get("Location")).Equals("/")
 	Expect(verified).IsTrue()
 }
 
@@ -666,7 +666,7 @@ func TestVerifySignUpKeyHandler_PendingTenant(t *testing.T) {
 		Execute(handlers.VerifySignUpKey())
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(response.Header().Get("Location")).Equals("http://demo.test.fider.io")
+	Expect(response.Header().Get("Location")).Equals("/")
 	Expect(newUser.Name).Equals("Hot Pie")
 	Expect(newUser.Email).Equals("hot.pie@got.com")
 	Expect(activated).IsTrue()
@@ -792,7 +792,7 @@ func TestSignInPageHandler_AuthenticatedUser(t *testing.T) {
 		Execute(handlers.SignInPage())
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(response.Header().Get("Location")).Equals("http://demo.test.fider.io")
+	Expect(response.Header().Get("Location")).Equals("/")
 }
 
 func TestSignInPageHandler_NonPrivateTenant(t *testing.T) {
@@ -805,7 +805,7 @@ func TestSignInPageHandler_NonPrivateTenant(t *testing.T) {
 		Execute(handlers.SignInPage())
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(response.Header().Get("Location")).Equals("http://demo.test.fider.io")
+	Expect(response.Header().Get("Location")).Equals("/")
 }
 
 func TestSignInPageHandler_PrivateTenant_UnauthenticatedUser(t *testing.T) {

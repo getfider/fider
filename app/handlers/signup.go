@@ -198,7 +198,7 @@ func VerifySignUpKey() web.HandlerFunc {
 			c.Enqueue(tasks.UserListCreateCompany(*c.Tenant(), *user))
 		}
 
-		return c.Redirect(c.BaseURL())
+		return c.RedirectTo("/")
 	}
 }
 

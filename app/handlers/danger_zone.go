@@ -127,6 +127,6 @@ func CancelTenantDeletion() web.HandlerFunc {
 				}
 			}
 		}
-		return c.Redirect(c.BaseURL() + "/admin/danger-zone")
+		return c.RedirectTo("/admin/danger-zone")
 	}
 }
