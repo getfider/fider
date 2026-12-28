@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/getfider/fider/app"
@@ -15,6 +16,7 @@ import (
 	"github.com/getfider/fider/app/models/query"
 
 	"github.com/getfider/fider/app/pkg/bus"
+	"github.com/getfider/fider/app/pkg/env"
 	"github.com/getfider/fider/app/pkg/errors"
 	"github.com/getfider/fider/app/pkg/jwt"
 	"github.com/getfider/fider/app/pkg/web"
@@ -36,6 +38,18 @@ func newGetContext(rawurl string) *web.Context {
 
 	return web.NewContext(e, req, res, nil)
 }
+
+// ExpectAuthURL checks an authorization URL and the claims signed into its state parameter.
+// The state can't be compared as a string because it carries a freshly generated expiry.
+func ExpectAuthURL(actual, expectedPrefix, expectedRedirect, expectedSessionIDHash string) {
+	Expect(strings.HasPrefix(actual, expectedPrefix)).IsTrue()
+
+	claims, err := jwt.DecodeOAuthStateClaims(strings.TrimPrefix(actual, expectedPrefix))
+	Expect(err).IsNil()
+	Expect(claims.Redirect).Equals(expectedRedirect)
+	Expect(claims.SessionIDHash).Equals(expectedSessionIDHash)
+	Expect(claims.ExpiresAt).IsNotNil()
+}
 func TestGetAuthURL_Facebook(t *testing.T) {
 	RegisterT(t)
 	bus.Init(&oauth.Service{})
@@ -51,19 +65,14 @@ func TestGetAuthURL_Facebook(t *testing.T) {
 
 	ctx := newGetContext("http://login.test.fider.io:3000")
 	authURL := &query.GetOAuthAuthorizationURL{
-		Provider:   app.FacebookProvider,
-		Redirect:   "http://example.org",
-		Identifier: "456",
+		Provider:      app.FacebookProvider,
+		Redirect:      "http://example.org",
+		SessionIDHash: "456",
 	}
-
-	expectedState, _ := jwt.Encode(jwt.OAuthStateClaims{
-		Redirect:   "http://example.org",
-		Identifier: "456",
-	})
 
 	err := bus.Dispatch(ctx, authURL)
 	Expect(err).IsNil()
-	Expect(authURL.Result).Equals("https://www.facebook.com/v3.2/dialog/oauth?client_id=FB_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2Ffacebook%2Fcallback&response_type=code&scope=public_profile+email&state=" + expectedState)
+	ExpectAuthURL(authURL.Result, "https://www.facebook.com/v3.2/dialog/oauth?client_id=FB_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2Ffacebook%2Fcallback&response_type=code&scope=public_profile+email&state=", "http://example.org", "456")
 }
 
 func TestGetAuthURL_Google(t *testing.T) {
@@ -82,19 +91,14 @@ func TestGetAuthURL_Google(t *testing.T) {
 	ctx := newGetContext("http://login.test.fider.io:3000")
 
 	authURL := &query.GetOAuthAuthorizationURL{
-		Provider:   app.GoogleProvider,
-		Redirect:   "http://example.org",
-		Identifier: "123",
+		Provider:      app.GoogleProvider,
+		Redirect:      "http://example.org",
+		SessionIDHash: "123",
 	}
-
-	expectedState, _ := jwt.Encode(jwt.OAuthStateClaims{
-		Redirect:   "http://example.org",
-		Identifier: "123",
-	})
 
 	err := bus.Dispatch(ctx, authURL)
 	Expect(err).IsNil()
-	Expect(authURL.Result).Equals("https://accounts.google.com/o/oauth2/v2/auth?client_id=GO_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2Fgoogle%2Fcallback&response_type=code&scope=profile+email&state=" + expectedState)
+	ExpectAuthURL(authURL.Result, "https://accounts.google.com/o/oauth2/v2/auth?client_id=GO_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2Fgoogle%2Fcallback&response_type=code&scope=profile+email&state=", "http://example.org", "123")
 }
 
 func TestGetAuthURL_GitHub(t *testing.T) {
@@ -113,19 +117,14 @@ func TestGetAuthURL_GitHub(t *testing.T) {
 	ctx := newGetContext("http://login.test.fider.io:3000")
 
 	authURL := &query.GetOAuthAuthorizationURL{
-		Provider:   app.GitHubProvider,
-		Redirect:   "http://example.org",
-		Identifier: "456",
+		Provider:      app.GitHubProvider,
+		Redirect:      "http://example.org",
+		SessionIDHash: "456",
 	}
-
-	expectedState, _ := jwt.Encode(jwt.OAuthStateClaims{
-		Redirect:   "http://example.org",
-		Identifier: "456",
-	})
 
 	err := bus.Dispatch(ctx, authURL)
 	Expect(err).IsNil()
-	Expect(authURL.Result).Equals("https://github.com/login/oauth/authorize?client_id=GH_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2Fgithub%2Fcallback&response_type=code&scope=user%3Aemail&state=" + expectedState)
+	ExpectAuthURL(authURL.Result, "https://github.com/login/oauth/authorize?client_id=GH_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2Fgithub%2Fcallback&response_type=code&scope=user%3Aemail&state=", "http://example.org", "456")
 }
 
 func TestGetAuthURL_Custom(t *testing.T) {
@@ -146,19 +145,14 @@ func TestGetAuthURL_Custom(t *testing.T) {
 
 	ctx := newGetContext("http://login.test.fider.io:3000")
 	authURL := &query.GetOAuthAuthorizationURL{
-		Provider:   "_custom",
-		Redirect:   "http://example.org",
-		Identifier: "456",
+		Provider:      "_custom",
+		Redirect:      "http://example.org",
+		SessionIDHash: "456",
 	}
-
-	expectedState, _ := jwt.Encode(jwt.OAuthStateClaims{
-		Redirect:   "http://example.org",
-		Identifier: "456",
-	})
 
 	err := bus.Dispatch(ctx, authURL)
 	Expect(err).IsNil()
-	Expect(authURL.Result).Equals("https://example.org/oauth/authorize?client_id=CU_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2F_custom%2Fcallback&response_type=code&scope=profile+email&state=" + expectedState)
+	ExpectAuthURL(authURL.Result, "https://example.org/oauth/authorize?client_id=CU_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2F_custom%2Fcallback&response_type=code&scope=profile+email&state=", "http://example.org", "456")
 }
 
 func TestGetAuthURL_Twitch(t *testing.T) {
@@ -179,19 +173,14 @@ func TestGetAuthURL_Twitch(t *testing.T) {
 
 	ctx := newGetContext("http://login.test.fider.io:3000")
 	authURL := &query.GetOAuthAuthorizationURL{
-		Provider:   "_custom",
-		Redirect:   "http://example.org",
-		Identifier: "456",
+		Provider:      "_custom",
+		Redirect:      "http://example.org",
+		SessionIDHash: "456",
 	}
-
-	expectedState, _ := jwt.Encode(jwt.OAuthStateClaims{
-		Redirect:   "http://example.org",
-		Identifier: "456",
-	})
 
 	err := bus.Dispatch(ctx, authURL)
 	Expect(err).IsNil()
-	Expect(authURL.Result).Equals("https://id.twitch.tv/oauth/authorize?claims=%7B%22userinfo%22%3A%7B%22preferred_username%22%3Anull%2C%22email%22%3Anull%2C%22email_verified%22%3Anull%7D%7D&client_id=CU_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2F_custom%2Fcallback&response_type=code&scope=openid&state=" + expectedState)
+	ExpectAuthURL(authURL.Result, "https://id.twitch.tv/oauth/authorize?claims=%7B%22userinfo%22%3A%7B%22preferred_username%22%3Anull%2C%22email%22%3Anull%2C%22email_verified%22%3Anull%7D%7D&client_id=CU_CL_ID&redirect_uri=http%3A%2F%2Flogin.test.fider.io%3A3000%2Foauth%2F_custom%2Fcallback&response_type=code&scope=openid&state=", "http://example.org", "456")
 }
 
 func TestParseProfileResponse_AllFields(t *testing.T) {
@@ -667,6 +656,89 @@ func TestParseOAuthRawProfile_InvalidInputs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// setCustomOAuthEnv overrides the host mode and custom provider env config for the duration of the test.
+func setCustomOAuthEnv(t *testing.T, hostMode, clientID, secret, tokenURL string) {
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+	env.Config.HostMode = hostMode
+	env.Config.OAuth.Custom.ClientID = clientID
+	env.Config.OAuth.Custom.Secret = secret
+	env.Config.OAuth.Custom.TokenURL = tokenURL
+}
+
+func TestGetConfig_CustomProviderSecretFromEnv(t *testing.T) {
+	const envTokenURL = "https://operator.example/oauth/token"
+	const dbTokenURL = "https://admin-controlled.example/oauth/token"
+
+	testCases := []struct {
+		name             string
+		hostMode         string
+		envClientID      string
+		envSecret        string
+		envTokenURL      string
+		expectedSecret   string
+		expectedTokenURL string
+	}{
+		{"single host, matching client ID", "single", "custom-client-id", "env-secret", envTokenURL, "env-secret", envTokenURL},
+		{"single host, no token URL", "single", "custom-client-id", "env-secret", "", "db-secret", dbTokenURL},
+		{"single host, client ID with trailing newline", "single", "custom-client-id\n", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+		{"single host, client ID in other case", "single", "CUSTOM-CLIENT-ID", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+		{"single host, different client ID", "single", "other-client-id", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+		{"single host, no secret", "single", "custom-client-id", "", envTokenURL, "db-secret", dbTokenURL},
+		{"single host, no client ID", "single", "", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+		{"multi host, matching client ID", "multi", "custom-client-id", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterT(t)
+			bus.Init(&oauth.Service{})
+			setCustomOAuthEnv(t, tc.hostMode, tc.envClientID, tc.envSecret, tc.envTokenURL)
+
+			stored := &entity.OAuthConfig{Provider: "_custom", ClientID: "custom-client-id", ClientSecret: "db-secret", TokenURL: dbTokenURL}
+			bus.AddHandler(func(ctx context.Context, q *query.GetCustomOAuthConfigByProvider) error {
+				q.Result = stored
+				return nil
+			})
+
+			config, err := oauth.GetConfig(context.Background(), "_custom")
+			Expect(err).IsNil()
+			Expect(config.ClientID).Equals("custom-client-id")
+			Expect(config.ClientSecret).Equals(tc.expectedSecret)
+			Expect(config.TokenURL).Equals(tc.expectedTokenURL)
+
+			// The admin API reads the config with this query: it must still get the stored values, never the env ones.
+			adminQuery := &query.GetCustomOAuthConfigByProvider{Provider: "_custom"}
+			Expect(bus.Dispatch(context.Background(), adminQuery)).IsNil()
+			Expect(adminQuery.Result.ClientSecret).Equals("db-secret")
+			Expect(adminQuery.Result.TokenURL).Equals(dbTokenURL)
+		})
+	}
+}
+
+func TestGetConfig_SystemProviderIgnoresCustomSecretFromEnv(t *testing.T) {
+	RegisterT(t)
+	bus.Init(&oauth.Service{})
+	oauth.SetSystemProviderStatus(t, app.GitHubProvider, enum.OAuthConfigEnabled)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetTenantProviderStatus) error {
+		return nil
+	})
+
+	config, err := oauth.GetConfig(context.Background(), app.GitHubProvider)
+	Expect(err).IsNil()
+	originalSecret := config.ClientSecret
+
+	setCustomOAuthEnv(t, "single", config.ClientID, "env-secret", "https://operator.example/oauth/token")
+
+	config, err = oauth.GetConfig(context.Background(), app.GitHubProvider)
+	Expect(err).IsNil()
+	Expect(config.ClientSecret).Equals(originalSecret)
+	Expect(config.TokenURL).NotEquals("https://operator.example/oauth/token")
 }
 
 func TestGetOAuthRawProfile_BlocksInternalTokenURL(t *testing.T) {

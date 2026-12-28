@@ -17,6 +17,8 @@ interface ShowCommentProps {
   comment: Comment
   highlighted?: boolean
   onToggleReaction?: () => void
+  onChanged: () => void
+  onReply?: () => void
 }
 
 export const ShowComment = (props: ShowCommentProps) => {
@@ -66,7 +68,8 @@ export const ShowComment = (props: ShowCommentProps) => {
   const saveEdit = async () => {
     const response = await actions.updateComment(props.post.number, props.comment.id, newContent, attachments)
     if (response.ok) {
-      location.reload()
+      setIsEditing(false)
+      props.onChanged()
     } else {
       setError(response.error)
     }
@@ -79,7 +82,8 @@ export const ShowComment = (props: ShowCommentProps) => {
   const deleteComment = async () => {
     const response = await actions.deleteComment(props.post.number, props.comment.id)
     if (response.ok) {
-      location.reload()
+      setIsDeleteConfirmationModalOpen(false)
+      props.onChanged()
     }
   }
 
@@ -87,7 +91,7 @@ export const ShowComment = (props: ShowCommentProps) => {
     const result = await actions.approveComment(props.comment.id)
     if (result.ok) {
       notify.success(<Trans id="showpost.moderation.comment.approved">Comment approved successfully</Trans>)
-      setTimeout(() => location.reload(), 1500)
+      props.onChanged()
     } else {
       notify.error(<Trans id="showpost.moderation.comment.approveerror">Failed to approve comment</Trans>)
     }
@@ -97,7 +101,7 @@ export const ShowComment = (props: ShowCommentProps) => {
     const result = await actions.declineComment(props.comment.id)
     if (result.ok) {
       notify.success(<Trans id="showpost.moderation.comment.declined">Comment declined successfully</Trans>)
-      setTimeout(() => location.reload(), 1500)
+      props.onChanged()
     } else {
       notify.error(<Trans id="showpost.moderation.comment.declineerror">Failed to decline comment</Trans>)
     }
@@ -190,7 +194,7 @@ export const ShowComment = (props: ShowCommentProps) => {
         <div ref={node} className={`c-comment__card ${classList}`}>
           <div className="mb-1">
             <HStack justify="between">
-              <HStack>
+              <HStack spacing={0} className="flex-wrap gap-2">
                 <UserName user={comment.user} /> <span className="text-sm text-gray-400">•</span>
                 <div className="text-xs">
                   <Moment locale={fider.currentLocale} date={comment.createdAt} /> {editedMetadata}
@@ -275,7 +279,14 @@ export const ShowComment = (props: ShowCommentProps) => {
                   </div>
                 )}
 
-                <Reactions reactions={localReactionCounts} emojiSelectorRef={emojiSelectorRef} toggleReaction={toggleReaction} />
+                <HStack spacing={2} align="center">
+                  <Reactions reactions={localReactionCounts} emojiSelectorRef={emojiSelectorRef} toggleReaction={toggleReaction} />
+                  {props.onReply && (
+                    <Button variant="link" size="small" onClick={props.onReply} className="mt-2 c-comment__reply">
+                      <Trans id="action.reply">Reply</Trans>
+                    </Button>
+                  )}
+                </HStack>
               </>
             )}
           </div>

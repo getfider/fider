@@ -157,6 +157,13 @@ func setPostResponse(ctx context.Context, c *cmd.SetPostResponse) error {
 			return errors.Wrap(err, "failed to update post's response")
 		}
 
+		if c.Status == enum.PostDeleted {
+			_, err = trx.Execute("DELETE FROM notifications WHERE tenant_id = $1 AND post_id = $2", tenant.ID, c.Post.ID)
+			if err != nil {
+				return errors.Wrap(err, "failed to delete notifications of deleted post")
+			}
+		}
+
 		c.Post.Status = c.Status
 		c.Post.Response = &entity.PostResponse{
 			Text:        c.Text,
@@ -216,18 +223,32 @@ func countPostPerStatus(ctx context.Context, q *query.CountPostPerStatus) error 
 
 		type dbStatusCount struct {
 			Status enum.PostStatus `db:"status"`
+			Total  int             `db:"total"`
 			Count  int             `db:"count"`
 		}
 
 		q.Result = make(map[enum.PostStatus]int)
+		q.Total = 0
 		stats := []*dbStatusCount{}
-		err := trx.Select(&stats, "SELECT status, COUNT(*) AS count FROM posts WHERE tenant_id = $1 GROUP BY status", tenant.ID)
+		err := trx.Select(&stats, fmt.Sprintf(`
+			SELECT p.status, COUNT(*) AS total, COUNT(*) FILTER (WHERE %s) AS count
+			FROM posts p
+			WHERE p.tenant_id = $1 AND p.status != $2
+			GROUP BY p.status`, approvedOrOwnPosts(user)), tenant.ID, enum.PostDeleted)
 		if err != nil {
 			return errors.Wrap(err, "failed to count posts per status")
 		}
 
+		isStaff := user != nil && user.IsCollaborator()
 		for _, v := range stats {
-			q.Result[v.Status] = v.Count
+			if isStaff {
+				q.Total += v.Total
+			} else {
+				q.Total += v.Count
+			}
+			if v.Count > 0 {
+				q.Result[v.Status] = v.Count
+			}
 		}
 		return nil
 	})
@@ -241,8 +262,8 @@ func addNewPost(ctx context.Context, c *cmd.AddNewPost) error {
 		lang := detectPostLanguage(c.Title, c.Description)
 
 		err := trx.Get(&id,
-			`INSERT INTO posts (title, slug, number, description, tenant_id, user_id, created_at, status, is_approved, language)
-			 VALUES ($1, $2, (SELECT COALESCE(MAX(number), 0) + 1 FROM posts p WHERE p.tenant_id = $4), $3, $4, $5, $6, 0, $7, $8)
+			`INSERT INTO posts (title, slug, number, description, tenant_id, user_id, created_at, status, is_approved, language, approved_at)
+			 VALUES ($1, $2, (SELECT COALESCE(MAX(number), 0) + 1 FROM posts p WHERE p.tenant_id = $4), $3, $4, $5, $6, 0, $7, $8, CASE WHEN $7 THEN NOW() END)
 			 RETURNING id`, c.Title, slug.Make(c.Title), c.Description, tenant.ID, user.ID, time.Now(), isApproved, lang)
 		if err != nil {
 			return errors.Wrap(err, "failed add new post")
@@ -266,8 +287,10 @@ func updatePost(ctx context.Context, c *cmd.UpdatePost) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
 		// Detect language using lingua-go
 		lang := detectPostLanguage(c.Title, c.Description)
-		_, err := trx.Execute(`UPDATE posts SET title = $1, slug = $2, description = $3, language = $4
-								 WHERE id = $5 AND tenant_id = $6`, c.Title, slug.Make(c.Title), c.Description, lang, c.Post.ID, tenant.ID)
+		// An edit by a user who requires moderation goes back to the moderation queue
+		keepApproval := !tenant.IsModerationEnabled || !user.RequiresModeration()
+		_, err := trx.Execute(`UPDATE posts SET title = $1, slug = $2, description = $3, language = $4, is_approved = is_approved AND $7
+								 WHERE id = $5 AND tenant_id = $6`, c.Title, slug.Make(c.Title), c.Description, lang, c.Post.ID, tenant.ID, keepApproval)
 
 		if err != nil {
 			return errors.Wrap(err, "failed update post")
@@ -452,7 +475,14 @@ func searchPosts(ctx context.Context, q *query.SearchPosts) error {
 
 			searchPredicate := fmt.Sprintf(`q.search @@ %s OR q.search @@ %s`, tsQueryExpr, tsQuerySimple)
 
-			condition, statuses, _ := getViewData(*q, 4)
+			nextParam := 4
+			patterns := cjkLikePatterns(tsQuery)
+			if len(patterns) > 0 {
+				searchPredicate += " OR q.title ILIKE ANY($4) OR q.description ILIKE ANY($4)"
+				nextParam = 5
+			}
+
+			condition, statuses, _ := getViewData(*q, nextParam)
 
 			if q.MyPostsOnly && user != nil {
 				condition += " AND user_id = " + strconv.Itoa(user.ID)
@@ -466,6 +496,9 @@ func searchPosts(ctx context.Context, q *query.SearchPosts) error {
 			`, innerQuery, searchPredicate, condition, score, q.Limit)
 
 			params := []interface{}{tenant.ID, pq.Array(statuses), tsQuery}
+			if len(patterns) > 0 {
+				params = append(params, pq.Array(patterns))
+			}
 			if len(q.Tags) > 0 && !q.NoTagsOnly {
 				params = append(params, pq.Array(q.Tags))
 			}
@@ -523,6 +556,15 @@ func querySinglePost(ctx context.Context, trx *dbx.Trx, query string, args ...an
 	return post.ToModel(ctx), nil
 }
 
+// approvedOrOwnPosts is the condition for the posts a user sees when no moderation filter is applied:
+// approved posts, plus their own posts that are still waiting for approval
+func approvedOrOwnPosts(user *entity.User) string {
+	if user != nil {
+		return fmt.Sprintf("(p.is_approved = true OR p.user_id = %d)", user.ID)
+	}
+	return "p.is_approved = true"
+}
+
 func buildPostQuery(user *entity.User, filter string, moderationFilter string) string {
 	tagCondition := `AND tags.is_public = true`
 	if user != nil && user.IsCollaborator() {
@@ -547,12 +589,8 @@ func buildPostQuery(user *entity.User, filter string, moderationFilter string) s
 			approvalFilter = " AND p.is_approved = true"
 		}
 		// If moderationFilter is neither "pending" nor "approved", show all posts (no filter)
-	} else if user != nil {
-		// Regular authenticated users can see approved posts + their own unapproved posts
-		approvalFilter = fmt.Sprintf(" AND (p.is_approved = true OR p.user_id = %d)", user.ID)
 	} else {
-		// Anonymous users can only see approved posts
-		approvalFilter = " AND p.is_approved = true"
+		approvalFilter = " AND " + approvedOrOwnPosts(user)
 	}
 
 	combinedFilter := filter + approvalFilter
@@ -576,12 +614,8 @@ func buildSinglePostQuery(user *entity.User, filter string) string {
 	if user != nil && user.IsCollaborator() {
 		// Collaborators can view any post (for moderation purposes)
 		approvalFilter = ""
-	} else if user != nil {
-		// Regular authenticated users can see approved posts + their own unapproved posts
-		approvalFilter = fmt.Sprintf(" AND (p.is_approved = true OR p.user_id = %d)", user.ID)
 	} else {
-		// Anonymous users can only see approved posts
-		approvalFilter = " AND p.is_approved = true"
+		approvalFilter = " AND " + approvedOrOwnPosts(user)
 	}
 
 	combinedFilter := filter + approvalFilter

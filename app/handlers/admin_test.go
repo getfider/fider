@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/getfider/fider/app/models/cmd"
@@ -198,6 +199,54 @@ func TestUpdatePrivacySettingsHandler(t *testing.T) {
 	Expect(updateCmd.IsFeedEnabled).IsTrue()
 }
 
+func TestUpdatePrivacySettingsHandler_SignUpDisabled(t *testing.T) {
+	RegisterT(t)
+
+	var updateCmd *cmd.UpdateTenantPrivacySettings
+	bus.AddHandler(func(ctx context.Context, c *cmd.UpdateTenantPrivacySettings) error {
+		updateCmd = c
+		return nil
+	})
+
+	server := mock.NewServer()
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		ExecutePost(
+			handlers.UpdatePrivacySettings(),
+			`{ "isPrivate": false, "isFeedEnabled": true, "isSignUpDisabled": true }`,
+		)
+
+	Expect(code).Equals(http.StatusOK)
+	Expect(updateCmd.IsPrivate).IsFalse()
+	Expect(updateCmd.IsSignUpDisabled).IsTrue()
+}
+
+func TestUpdatePrivacySettingsHandler_SignUpDisabled_MissingField(t *testing.T) {
+	RegisterT(t)
+
+	var updateCmd *cmd.UpdateTenantPrivacySettings
+	bus.AddHandler(func(ctx context.Context, c *cmd.UpdateTenantPrivacySettings) error {
+		updateCmd = c
+		return nil
+	})
+
+	server := mock.NewServer()
+	mock.DemoTenant.IsSignUpDisabled = true
+
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		ExecutePost(
+			handlers.UpdatePrivacySettings(),
+			`{ "isPrivate": false, "isFeedEnabled": true }`,
+		)
+
+	// Requests without the field (e.g. from an outdated frontend) keep the current value
+	Expect(code).Equals(http.StatusOK)
+	Expect(updateCmd.IsSignUpDisabled).IsTrue()
+}
+
 func TestManageMembersHandler(t *testing.T) {
 	RegisterT(t)
 
@@ -215,4 +264,33 @@ func TestManageMembersHandler(t *testing.T) {
 		)
 
 	Expect(code).Equals(http.StatusOK)
+}
+
+func TestGetOAuthConfigHandler_SecretFromEnv(t *testing.T) {
+	RegisterT(t)
+
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+	env.Config.OAuth.Custom.ClientID = "custom-client-id"
+	env.Config.OAuth.Custom.Secret = "env-secret"
+	env.Config.OAuth.Custom.TokenURL = "https://provider/oauth/token"
+
+	for clientID, fromEnv := range map[string]string{"custom-client-id": "true", "other-client-id": "false"} {
+		bus.AddHandler(func(ctx context.Context, q *query.GetCustomOAuthConfigByProvider) error {
+			q.Result = &entity.OAuthConfig{Provider: q.Provider, ClientID: clientID}
+			return nil
+		})
+
+		code, response := mock.NewSingleTenantServer().
+			OnTenant(mock.DemoTenant).
+			AsUser(mock.JonSnow).
+			AddParam("provider", "_custom").
+			Execute(handlers.GetOAuthConfig())
+
+		Expect(code).Equals(http.StatusOK)
+		Expect(strings.Contains(response.Body.String(), `"clientSecretFromEnv":`+fromEnv)).IsTrue()
+		Expect(strings.Contains(response.Body.String(), "env-secret")).IsFalse()
+	}
 }

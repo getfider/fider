@@ -1,5 +1,5 @@
 import React from "react"
-import { markdown, truncate } from "@fider/services"
+import { markdown } from "@fider/services"
 
 import "./Markdown.scss"
 
@@ -21,6 +21,6 @@ export const Markdown = (props: MarkdownProps) => {
 
   return React.createElement(tagName, {
     className,
-    dangerouslySetInnerHTML: { __html: props.maxLength ? truncate(html, props.maxLength) : html },
+    dangerouslySetInnerHTML: { __html: props.maxLength ? markdown.truncateHTML(html, props.maxLength) : html },
   })
 }

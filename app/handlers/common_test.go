@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/getfider/fider/app/models/cmd"
 	"github.com/getfider/fider/app/models/entity"
 	"github.com/getfider/fider/app/models/query"
 	"github.com/getfider/fider/app/pkg/bus"
+	"github.com/getfider/fider/app/pkg/env"
 
 	"github.com/getfider/fider/app/handlers"
 	. "github.com/getfider/fider/app/pkg/assert"
@@ -43,6 +45,20 @@ func TestLegalPageHandler(t *testing.T) {
 		Execute(handlers.LegalPage("Terms of Service", "terms.md"))
 
 	Expect(code).Equals(http.StatusOK)
+}
+
+func TestLegalPageHandler_ExternalURL(t *testing.T) {
+	RegisterT(t)
+
+	env.Config.Legal.TermsURL = "https://example.com/legal/terms"
+	defer func() { env.Config.Legal.TermsURL = "" }()
+
+	server := mock.NewServer()
+	code, response := server.
+		Execute(handlers.LegalPage("Terms of Service", "terms.md"))
+
+	Expect(code).Equals(http.StatusTemporaryRedirect)
+	Expect(response.Header().Get("Location")).Equals("https://example.com/legal/terms")
 }
 
 func TestLegalPageHandler_Invalid(t *testing.T) {
@@ -130,4 +146,22 @@ func TestSitemap_PrivateTenant_WithPosts(t *testing.T) {
 		Execute(handlers.Sitemap())
 
 	Expect(code).Equals(http.StatusNotFound)
+}
+
+func TestLogErrorHandler_MessageIsNotUsedAsFormat(t *testing.T) {
+	RegisterT(t)
+
+	var logged *cmd.LogWarn
+	bus.AddListener(func(ctx context.Context, c *cmd.LogWarn) error {
+		logged = c
+		return nil
+	})
+
+	code, _ := mock.NewServer().
+		ExecutePost(handlers.LogError(), `{ "message": "@{Data}", "data": "@{Data}" }`)
+
+	Expect(code).Equals(http.StatusOK)
+	Expect(logged.Message).Equals("@{Message}")
+	Expect(logged.Props["Message"]).Equals("@{Data}")
+	Expect(logged.Props["Data"]).Equals("@{Data}")
 }

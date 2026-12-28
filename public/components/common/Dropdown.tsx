@@ -3,6 +3,7 @@ import "./Dropdown.scss"
 import React, { createContext, useContext, useEffect, useRef, useState } from "react"
 import { classSet, resolveHref } from "@fider/services"
 import { Icon } from "@fider/components/common/Icon"
+import { useFider } from "@fider/hooks"
 
 interface DropdownListItemProps {
   href?: string
@@ -51,6 +52,8 @@ interface DropdownProps {
   children: React.ReactNode
   wide?: boolean
   fullsceenSm?: boolean
+  variant?: "primary"
+  ariaLabel?: string
 }
 
 interface DropdownContextFuncs {
@@ -96,17 +99,24 @@ export const Dropdown = (props: DropdownProps) => {
     }
   }, [])
 
+  // The header stays mounted across client-side navigation; close when a new page payload arrives
+  const contextID = useFider().session.contextID
+  useEffect(() => {
+    if (isOpen) close()
+  }, [contextID])
+
   const listClassName = classSet({
     "c-dropdown__list--wide": props.wide,
     "c-dropdown__list shadow-lg": true,
     "c-dropdown__list--fullscreen-small": props.fullsceenSm,
     [`c-dropdown__list--${position}`]: position === "left",
+    "c-dropdown__list--primary": props.variant === "primary",
   })
 
   return (
     <DropdownContext.Provider value={{ close }}>
-      <div ref={node} className="c-dropdown">
-        <button type="button" className="c-dropdown__handle" onClick={toggleIsOpen}>
+      <div ref={node} className={classSet({ "c-dropdown": true, "c-dropdown--open": isOpen })}>
+        <button type="button" className="c-dropdown__handle" onClick={toggleIsOpen} aria-label={props.ariaLabel}>
           {props.renderHandle}
         </button>
         {isOpen && <div className={listClassName}>{props.children}</div>}

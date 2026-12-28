@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "取消订阅",
   "email.greetings": "你好！",
   "email.new_mention.text": "<strong>{userName}</strong> 在 <strong>{title} ({postLink})</strong> 中提及了您。",
+  "email.new_reply.text": "<strong>{userName}</strong> 回复了您在 <strong>{title} ({postLink})</strong> 中的评论。",
+  "email.new_post_approval.text": "<strong>{userName}</strong> 创建了一篇待审核的新帖子：<strong>{title} ({postLink})</strong>。",
+  "email.new_comment_approval.text": "<strong>{userName}</strong> 在 <strong>{title} ({postLink})</strong> 中发表了一条待审核的评论。",
   "email.greetings_name": "你好，{name}！",
   "email.operation_confirmation": "单击下面的链接确认此操作.",
   "email.footer.noreply": "此电子邮件是从无法接受传入电子邮件的仅通知地址发送的。请不要回复此消息.",
@@ -69,5 +72,14 @@
   "feed.post.footer": "\n\n---\n{response_footer}\n{votes, plural, one {# vote} other {# votes}}, {comments, plural, one {# comment} other {# comments}} - [在网页中]({web_link}) 或 [作为 Feed]({feed_link}) 查看",
   "email.signin_email.your_code": "您的登录码是：",
   "email.signin_email.code_expires": "此优惠码将在15分钟后过期。",
-  "email.signin_email.alternative": "或者，您可以点击下方链接直接登录："
+  "email.signin_email.alternative": "或者，您可以点击下方链接直接登录：",
+  "email.delete_account_requested.subject": "您的 Fider 站点 {tenantName} 已安排删除",
+  "email.delete_account_requested.text": "我们收到请求，要求永久删除您的 Fider 网站 <strong>{tenantName}</strong> 及其所有内容——所有用户、帖子、评论和投票。",
+  "email.delete_account_requested.scheduled": "删除操作已安排在<strong>{scheduledAt}</strong>执行。一旦执行，将无法撤销。",
+  "email.delete_account_requested.cancel": "如果您没有提出删除请求，或者改变了主意，请使用以下链接在此之前取消删除：",
+  "email.delete_account_completed.subject": "您的 Fider 站点 {tenantName} 已被删除",
+  "email.delete_account_completed.text": "您的 Fider 站点 <strong>{tenantName}</strong> ({subdomain}) 及其所有数据已被永久删除。此操作无法撤销。",
+  "validation.custom.maximagepixels": "图片尺寸过大，请上传分辨率较低的图片。",
+  "validation.custom.imageprocessingbusy": "服务器正忙于处理其他图片，请稍后再试。",
+  "validation.custom.invalidreplyparent": "您无法回复此评论。"
 }

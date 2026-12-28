@@ -14,6 +14,7 @@ import (
 	"github.com/getfider/fider/app/models/query"
 	"github.com/getfider/fider/app/pkg/bus"
 	"github.com/getfider/fider/app/pkg/errors"
+	"github.com/getfider/fider/app/pkg/validate"
 	"github.com/getfider/fider/app/pkg/web"
 	webutil "github.com/getfider/fider/app/pkg/web/util"
 	"github.com/getfider/fider/app/tasks"
@@ -31,19 +32,6 @@ func SignInPage() web.HandlerFunc {
 		}
 
 		return c.Redirect(c.BaseURL())
-	}
-}
-
-func LoginEmailSentPage() web.HandlerFunc {
-	return func(c *web.Context) error {
-
-		return c.Page(http.StatusOK, web.Props{
-			Page:  "SignIn/LoginEmailSent.page",
-			Title: "Login email sent",
-			Data: web.Map{
-				"email": c.QueryParam("email")},
-		})
-
 	}
 }
 
@@ -83,6 +71,24 @@ func AccessDeniedPage() web.HandlerFunc {
 	}
 }
 
+// maxSignInCodesPerHour limits how many sign-in codes can be sent to one email address,
+// which bounds code guessing and stops anyone flooding a user's inbox
+const maxSignInCodesPerHour = 10
+
+const tooManySignInCodesMessage = "Too many sign-in codes have been requested for this email. Please try again later."
+
+func tooManySignInCodes(c *web.Context, email string) (bool, error) {
+	q := &query.CountRecentVerificationsByEmail{
+		Email: email,
+		Kind:  enum.EmailVerificationKindSignIn,
+		Since: time.Now().Add(-time.Hour),
+	}
+	if err := bus.Dispatch(c, q); err != nil {
+		return false, err
+	}
+	return q.Result >= maxSignInCodesPerHour, nil
+}
+
 // SignInByEmail checks if user exists and sends code only for existing users
 func SignInByEmail() web.HandlerFunc {
 	return func(c *web.Context) error {
@@ -98,6 +104,12 @@ func SignInByEmail() web.HandlerFunc {
 
 		// Only send code if user exists
 		if userExists {
+			if tooMany, err := tooManySignInCodes(c, action.Email); err != nil {
+				return c.Failure(err)
+			} else if tooMany {
+				return c.HandleValidation(validate.Failed(tooManySignInCodesMessage))
+			}
+
 			// Invalidate any previous active verification codes for this email
 			_ = bus.Dispatch(c, &cmd.InvalidateVerificationsByEmail{
 				Email: action.Email,
@@ -118,7 +130,8 @@ func SignInByEmail() web.HandlerFunc {
 		}
 
 		return c.Ok(web.Map{
-			"userExists": userExists,
+			"userExists":    userExists,
+			"signUpAllowed": c.Tenant().CanCreateAccountByEmail(action.GetKind()),
 		})
 	}
 }
@@ -141,9 +154,10 @@ func SignInByEmailWithName() web.HandlerFunc {
 			})
 		}
 
-		// Check if tenant is private (new users not allowed)
-		if c.Tenant().IsPrivate {
-			return c.Forbidden()
+		if tooMany, err := tooManySignInCodes(c, action.Email); err != nil {
+			return c.Failure(err)
+		} else if tooMany {
+			return c.HandleValidation(validate.Failed(tooManySignInCodesMessage))
 		}
 
 		// Invalidate any previous active verification codes for this email
@@ -196,21 +210,21 @@ func VerifySignInCode() web.HandlerFunc {
 
 		result := activeVerification.Result
 
-		// Check if max attempts exceeded
-		if result.Attempts >= maxAttempts {
+		// Use up an attempt before comparing. Check and increment are one atomic
+		// statement, so concurrent guesses can't get past maxAttempts.
+		increment := &cmd.IncrementVerificationAttempts{Key: result.Key, MaxAttempts: maxAttempts}
+		if err := bus.Dispatch(c, increment); err != nil {
+			return c.Failure(err)
+		}
+		if increment.Result == 0 {
 			return c.BadRequest(web.Map{
 				"code": "Too many attempts. Please request a new code.",
 			})
 		}
 
-		// Increment attempts before comparing (prevents timing attacks)
-		if err := bus.Dispatch(c, &cmd.IncrementVerificationAttempts{Key: result.Key}); err != nil {
-			return c.Failure(err)
-		}
-
 		// Compare the submitted code with the stored code
 		if result.Code != action.Code {
-			if result.Attempts+1 >= maxAttempts {
+			if increment.Result >= maxAttempts {
 				// Final attempt failed — invalidate the code
 				_ = bus.Dispatch(c, &cmd.SetKeyAsVerified{Key: result.Key})
 				return c.BadRequest(web.Map{
@@ -218,7 +232,7 @@ func VerifySignInCode() web.HandlerFunc {
 				})
 			}
 			return c.BadRequest(web.Map{
-				"code": "Invalid or expired verification code" + fmt.Sprintf(" (attempt %d of %d)", result.Attempts+1, maxAttempts),
+				"code": "Invalid or expired verification code" + fmt.Sprintf(" (attempt %d of %d)", increment.Result, maxAttempts),
 			})
 		}
 
@@ -228,7 +242,7 @@ func VerifySignInCode() web.HandlerFunc {
 		if err != nil {
 			if errors.Cause(err) == app.ErrNotFound {
 				// User doesn't exist
-				if c.Tenant().IsPrivate {
+				if !c.Tenant().CanCreateAccountByEmail(result.Kind) {
 					return c.Forbidden()
 				}
 
@@ -291,6 +305,22 @@ func ResendSignInCode() web.HandlerFunc {
 			return c.Forbidden()
 		}
 
+		// Unknown email addresses only get a code if they are allowed to create an account
+		if !c.Tenant().CanCreateAccountByEmail(action.GetKind()) {
+			if err := bus.Dispatch(c, &query.GetUserByEmail{Email: action.Email}); err != nil {
+				if errors.Cause(err) == app.ErrNotFound {
+					return c.Ok(web.Map{})
+				}
+				return c.Failure(err)
+			}
+		}
+
+		if tooMany, err := tooManySignInCodes(c, action.Email); err != nil {
+			return c.Failure(err)
+		} else if tooMany {
+			return c.HandleValidation(validate.Failed(tooManySignInCodesMessage))
+		}
+
 		// Invalidate any previous active verification codes for this email
 		_ = bus.Dispatch(c, &cmd.InvalidateVerificationsByEmail{
 			Email: action.Email,
@@ -328,7 +358,7 @@ func VerifySignInKey(kind enum.EmailVerificationKind) web.HandlerFunc {
 		err = bus.Dispatch(c, userByEmail)
 		if err != nil {
 			if errors.Cause(err) == app.ErrNotFound {
-				if kind == enum.EmailVerificationKindSignIn && c.Tenant().IsPrivate {
+				if !c.Tenant().CanCreateAccountByEmail(kind) {
 					return NotInvitedPage()(c)
 				}
 
@@ -398,6 +428,10 @@ func CompleteSignInProfile() web.HandlerFunc {
 			return c.BadRequest(web.Map{})
 		}
 
+		if !c.Tenant().CanCreateAccountByEmail(action.Kind) {
+			return c.Forbidden()
+		}
+
 		user := &entity.User{
 			Name:   action.Name,
 			Email:  result.Email,
@@ -420,9 +454,15 @@ func CompleteSignInProfile() web.HandlerFunc {
 	}
 }
 
-// SignOut remove auth cookies
+// SignOut removes the auth cookie and revokes every token issued to the user,
+// so a copied cookie cannot be replayed after logout
 func SignOut() web.HandlerFunc {
 	return func(c *web.Context) error {
+		if c.IsAuthenticated() {
+			if err := bus.Dispatch(c, &cmd.RotateUserSecurityStamp{UserID: c.User().ID}); err != nil {
+				return c.Failure(err)
+			}
+		}
 		c.RemoveCookie(web.CookieAuthName)
 		return c.RedirectTo("/")
 	}

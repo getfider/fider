@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,6 +47,9 @@ type config struct {
 		ReadTimeout  time.Duration `env:"HTTP_READ_TIMEOUT,default=5s,strict"`
 		WriteTimeout time.Duration `env:"HTTP_WRITE_TIMEOUT,default=10s,strict"`
 		IdleTimeout  time.Duration `env:"HTTP_IDLE_TIMEOUT,default=120s,strict"`
+		// Largest accepted request body in bytes. The biggest legitimate request is a post edit
+		// carrying 3 attachments of 5 MiB each, which is ~20 MiB once base64-encoded in JSON.
+		MaxBodySize int64 `env:"HTTP_MAX_BODY_SIZE,default=26214400,strict"`
 	}
 	Port                        string `env:"PORT,default=3000"`
 	Host                        string `env:"HOST,default="`
@@ -57,7 +61,11 @@ type config struct {
 	PostCreationWithTagsEnabled bool   `env:"POST_CREATION_WITH_TAGS_ENABLED,default=false"`
 	AllowAllowedSchemes         bool   `env:"ALLOW_ALLOWED_SCHEMES,default=true"`
 	AllowPrivateNetworkTargets  bool   `env:"ALLOW_PRIVATE_NETWORK_TARGETS,default=false"`
-	Stripe                      struct {
+	Legal                       struct {
+		PrivacyURL string `env:"LEGAL_PRIVACY_URL"`
+		TermsURL   string `env:"LEGAL_TERMS_URL"`
+	}
+	Stripe struct {
 		SecretKey      string `env:"STRIPE_SECRET_KEY"`
 		WebhookSecret  string `env:"STRIPE_WEBHOOK_SECRET"`
 		PriceID        string `env:"STRIPE_PRICE_ID"`
@@ -85,7 +93,7 @@ type config struct {
 		Level      string `env:"LOG_LEVEL,default=INFO"`
 		Structured bool   `env:"LOG_STRUCTURED,default=false"`
 		Console    bool   `env:"LOG_CONSOLE,default=true"`
-		Sql        bool   `env:"LOG_SQL,default=true"`
+		Sql        bool   `env:"LOG_SQL,default=false"`
 		File       bool   `env:"LOG_FILE,default=false"`
 		OutputFile string `env:"LOG_FILE_OUTPUT,default=logs/output.log"`
 	}
@@ -101,6 +109,11 @@ type config struct {
 		GitHub struct {
 			ClientID string `env:"OAUTH_GITHUB_CLIENTID"`
 			Secret   string `env:"OAUTH_GITHUB_SECRET"`
+		}
+		Custom struct {
+			ClientID string `env:"OAUTH_CUSTOM_CLIENTID"`
+			Secret   string `env:"OAUTH_CUSTOM_SECRET"`
+			TokenURL string `env:"OAUTH_CUSTOM_TOKENURL"`
 		}
 	}
 	Email struct {
@@ -167,6 +180,14 @@ func Reload() {
 		panic(errors.Wrap(err, "failed to parse environment variables"))
 	}
 
+	Config.GoogleAnalytics = strings.TrimSpace(Config.GoogleAnalytics)
+
+	if IsProduction() {
+		if err := checkJWTSecret(Config.JWTSecret); err != nil {
+			panic(err)
+		}
+	}
+
 	if IsSingleHostMode() {
 		if Config.HostDomain != "" {
 			panic("HOST_DOMAIN environment variable has been replaced by BASE_URL. Set it to your site base url, e.g: https://feedback.mysite.com")
@@ -212,6 +233,23 @@ func Reload() {
 	}
 }
 
+// publicJWTSecrets are example values published in the docs or this repository.
+// Anyone can sign a session cookie with them.
+var publicJWTSecrets = []string{
+	"VERY_STRONG_SECRET_SHOULD_BE_USED_HERE",
+	"VERYSTRONGSECRETSHOULDBEUSED_HERE",
+	"hsjl]W;&ZcHxT&FK;s%bgIQF:#ch=~#Al4:5]N;7V<qPZ3e9lT4'%;go;LIkc%k",
+	"SOME_RANDOM_TOKEN_JUST_FOR_TESTING",
+}
+
+func checkJWTSecret(secret string) error {
+	const hint = "Generate a new one with 'openssl rand -hex 32'. Changing it signs everyone out."
+	if slices.Contains(publicJWTSecrets, secret) {
+		return fmt.Errorf("JWT_SECRET is an example value from the documentation and must not be used. %s", hint)
+	}
+	return nil
+}
+
 func mustBeSet(name string) {
 	value := os.Getenv(name)
 	if value == "" {
@@ -224,14 +262,49 @@ func IsSingleHostMode() bool {
 	return Config.HostMode == "single"
 }
 
+// HasCustomOAuthSecret returns true if the custom OAuth client secret and token URL are set in the environment for a single host instance
+func HasCustomOAuthSecret() bool {
+	custom := Config.OAuth.Custom
+	return IsSingleHostMode() && custom.ClientID != "" && custom.Secret != "" && custom.TokenURL != ""
+}
+
+// CustomOAuthSecretApplies returns true if a custom provider with given client ID uses the client secret and token URL from the environment
+func CustomOAuthSecretApplies(clientID string) bool {
+	return HasCustomOAuthSecret() && clientID == Config.OAuth.Custom.ClientID
+}
+
+// CustomOAuthClientIDNearMiss returns true if given client ID only differs from OAUTH_CUSTOM_CLIENTID by surrounding whitespace or letter case,
+// which is likely a typo that keeps the client secret and token URL from the environment from being used
+func CustomOAuthClientIDNearMiss(clientID string) bool {
+	envClientID := Config.OAuth.Custom.ClientID
+	return HasCustomOAuthSecret() && clientID != envClientID && strings.EqualFold(strings.TrimSpace(clientID), strings.TrimSpace(envClientID))
+}
+
 var hasLegal *bool
 
-// HasLegal returns true if current instance contains legal documents: privacy.md and terms.md
+// LegalURL returns the external URL configured for a legal document (privacy.md or terms.md), or "" if none
+func LegalURL(file string) string {
+	switch file {
+	case "privacy.md":
+		return Config.Legal.PrivacyURL
+	case "terms.md":
+		return Config.Legal.TermsURL
+	}
+	return ""
+}
+
+func hasLegalDoc(file string) bool {
+	if LegalURL(file) != "" {
+		return true
+	}
+	_, err := os.Stat(Etc(file))
+	return err == nil
+}
+
+// HasLegal returns true if current instance has both legal documents, either as an external URL or as privacy.md and terms.md
 func HasLegal() bool {
 	if hasLegal == nil {
-		_, err1 := os.Stat(Etc("privacy.md"))
-		_, err2 := os.Stat(Etc("terms.md"))
-		exists := err1 == nil && err2 == nil
+		exists := hasLegalDoc("privacy.md") && hasLegalDoc("terms.md")
 		hasLegal = &exists
 	}
 	return *hasLegal

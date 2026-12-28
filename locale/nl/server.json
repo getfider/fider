@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "afmelden",
   "email.greetings": "Hallo!",
   "email.new_mention.text": "<strong>{userName}</strong> heeft je genoemd in <strong>{title} ({postLink})</strong>.",
+  "email.new_reply.text": "<strong>{userName}</strong> heeft gereageerd op je opmerking bij <strong>{title} ({postLink})</strong>.",
+  "email.new_post_approval.text": "<strong>{userName}</strong> heeft een nieuw bericht ter goedkeuring geplaatst: <strong>{title} ({postLink})</strong>.",
+  "email.new_comment_approval.text": "<strong>{userName}</strong> heeft een reactie geplaatst bij <strong>{title} ({postLink})</strong> die goedgekeurd moet worden.",
   "email.greetings_name": "Hallo, {name}!",
   "email.operation_confirmation": "Klik op de link hieronder om deze actie te bevestigen.",
   "email.footer.noreply": "Deze e-mail is verzonden vanuit een adres dat geen inkomende e-mail kan accepteren. Reageer niet op dit bericht.",
@@ -68,5 +71,14 @@
   "feed.post.footer": "\n\n---\n{response_footer}\n{votes, plural, one {# vote} other {# votes}}, {comments, plural, one {# comment} other {# comments}} - bekijken [op het web]({web_link}) of [als feed]({feed_link})",
   "email.signin_email.your_code": "Uw aanmeldcode is:",
   "email.signin_email.code_expires": "Deze code verloopt over 15 minuten.",
-  "email.signin_email.alternative": "U kunt ook op de onderstaande link klikken om u direct aan te melden:"
+  "email.signin_email.alternative": "U kunt ook op de onderstaande link klikken om u direct aan te melden:",
+  "email.delete_account_requested.subject": "Uw Fider-site {tenantName} staat gepland voor verwijdering.",
+  "email.delete_account_requested.text": "We hebben een verzoek ontvangen om uw Fider-site <strong>{tenantName}</strong> en alles wat erop staat – alle gebruikers, berichten, reacties en stemmen – permanent te verwijderen.",
+  "email.delete_account_requested.scheduled": "De verwijdering is gepland voor <strong>{scheduledAt}</strong>. Zodra deze is uitgevoerd, kan deze niet meer ongedaan worden gemaakt.",
+  "email.delete_account_requested.cancel": "Heb je dit niet aangevraagd, of ben je van gedachten veranderd? Gebruik de onderstaande link om de verwijdering te annuleren voordat die datum verstrijkt:",
+  "email.delete_account_completed.subject": "Uw Fider-site {tenantName} is verwijderd",
+  "email.delete_account_completed.text": "Uw Fider-site <strong>{tenantName}</strong> ({subdomain}) en alle bijbehorende gegevens zijn nu permanent verwijderd. Dit kan niet ongedaan worden gemaakt.",
+  "validation.custom.maximagepixels": "De afmetingen van de afbeelding zijn te groot. Upload alstublieft een afbeelding met een lagere resolutie.",
+  "validation.custom.imageprocessingbusy": "De server is bezig met het verwerken van andere afbeeldingen. Probeer het over een moment opnieuw.",
+  "validation.custom.invalidreplyparent": "Je kunt niet op deze reactie reageren."
 }

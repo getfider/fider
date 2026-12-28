@@ -1,16 +1,15 @@
 package tpl
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/getfider/fider/app/pkg/crypto"
 	"github.com/getfider/fider/app/pkg/i18n"
-	"github.com/getfider/fider/app/pkg/markdown"
 	"github.com/microcosm-cc/bluemonday"
 )
 
@@ -19,6 +18,11 @@ var strictHtmlPolicy = bluemonday.NewPolicy()
 var templateFunctions = map[string]any{
 	"stripHtml": func(input string) string {
 		return strictHtmlPolicy.Sanitize(input)
+	},
+	// escapeHtml escapes plain text so it can be safely interpolated into a
+	// string that is later marked as HTML (e.g. a translation piped to "html").
+	"escapeHtml": func(input string) string {
+		return template.HTMLEscapeString(input)
 	},
 	"html": func(input string) template.HTML {
 		return template.HTML(input)
@@ -36,7 +40,9 @@ var templateFunctions = map[string]any{
 		return "This is overwritten later on..."
 	},
 	"markdown": func(input string) template.HTML {
-		return markdown.Full(input, true)
+		// Markdown rendering needs the tenant from the context to resolve the
+		// allowed URL schemes, so this is overwritten per render in Render.
+		return ""
 	},
 	"dict": func(values ...any) map[string]any {
 		if len(values)%2 != 0 {
@@ -67,13 +73,25 @@ var templateFunctions = map[string]any{
 		return quoted[1 : len(quoted)-1]
 	},
 	"truncate": func(input string, length int) string {
-		if len([]rune(input)) > length {
-			input = string([]rune(input)[:length-3]) + "..."
+		runes := []rune(input)
+		if len(runes) <= length {
+			return input
 		}
-		return input
+		// Too short to fit "...": cut without it rather than slicing out of range.
+		if length < 3 {
+			return string(runes[:max(length, 0)])
+		}
+		return string(runes[:length-3]) + "..."
 	},
 }
 
+// quote returns text as a JSON string. strconv.Quote is not used because it
+// writes escapes such as \v and \x00 that are not valid JSON.
 func quote(text any) string {
-	return strconv.Quote(fmt.Sprintf("%v", text))
+	var buf strings.Builder
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	// encoding a string cannot fail: invalid UTF-8 is replaced with U+FFFD.
+	_ = enc.Encode(fmt.Sprintf("%v", text))
+	return strings.TrimSuffix(buf.String(), "\n")
 }

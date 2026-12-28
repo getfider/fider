@@ -99,6 +99,16 @@ var (
 		IsRTL:             false,
 	}
 
+	// LocaleKorean represents Korean
+	LocaleKorean = Locale{
+		Code:              "ko",
+		Name:              "Korean",
+		MessageFormatCode: "ko",
+		PostgresConfig:    "simple",
+		LinguaLanguage:    lingua.Korean,
+		IsRTL:             false,
+	}
+
 	// LocaleDutch represents Dutch
 	LocaleDutch = Locale{
 		Code:              "nl",
@@ -199,6 +209,16 @@ var (
 		IsRTL:             false,
 	}
 
+	// LocaleCzech represents Czech
+	LocaleCzech = Locale{
+		Code:              "cs",
+		Name:              "Czech",
+		MessageFormatCode: "cs",
+		PostgresConfig:    "simple",
+		LinguaLanguage:    lingua.Czech,
+		IsRTL:             false,
+	}
+
 	// AllLocales contains all supported locales
 	AllLocales = []Locale{
 		LocaleEnglish,
@@ -209,6 +229,7 @@ var (
 		LocaleSwedishSE,
 		LocaleItalian,
 		LocaleJapanese,
+		LocaleKorean,
 		LocaleDutch,
 		LocalePolish,
 		LocaleRussian,
@@ -219,6 +240,7 @@ var (
 		LocaleChineseCN,
 		LocaleChineseTW,
 		LocalePersian,
+		LocaleCzech,
 	}
 )
 

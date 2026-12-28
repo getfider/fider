@@ -18,7 +18,13 @@ export interface Post {
 }
 
 export class PostStatus {
-  constructor(public title: string, public value: string, public show: boolean, public closed: boolean, public filterable: boolean) {}
+  constructor(
+    public title: string,
+    public value: string,
+    public show: boolean,
+    public closed: boolean,
+    public filterable: boolean
+  ) {}
 
   public static Open = new PostStatus("Open", "open", false, false, true)
   public static Planned = new PostStatus("Planned", "planned", true, false, true)
@@ -60,6 +66,7 @@ export interface ReactionCount {
 
 export interface Comment {
   id: number
+  parentId?: number
   content: string
   createdAt: string
   user: User

@@ -20,9 +20,10 @@ func Index() web.HandlerFunc {
 		searchPosts := &query.SearchPosts{
 			Query: c.QueryParam("query"),
 			View:  c.QueryParam("view"),
-			Limit: c.QueryParam("limit"),
 			Tags:  c.QueryParamAsArray("tags"),
 		}
+
+		searchPosts.SetLimitFromString(c.QueryParam("limit"), false)
 
 		if myVotesOnly, err := c.QueryParamAsBool("myvotes"); err == nil {
 			searchPosts.MyVotesOnly = myVotesOnly
@@ -73,6 +74,7 @@ func Index() web.HandlerFunc {
 			"posts":            searchPosts.Result,
 			"tags":             getAllTags.Result,
 			"countPerStatus":   countPerStatus.Result,
+			"totalPosts":       countPerStatus.Total,
 		}
 
 		return c.Page(http.StatusOK, web.Props{

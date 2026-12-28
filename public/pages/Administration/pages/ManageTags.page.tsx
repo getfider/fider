@@ -155,7 +155,7 @@ export default class ManageTagsPage extends AdminBasePage<ManageTagsPageProps, M
     return (
       <VStack spacing={8}>
         <VStack className="rounded-md border border-gray-200 relative">
-          <div className="grid rounded-md-t gap-4 py-3 px-4 bg-gray-100 text-category" style={{ gridTemplateColumns }}>
+          <div className="grid sm:hidden rounded-md-t gap-4 py-3 px-4 bg-gray-100 text-category" style={{ gridTemplateColumns }}>
             <div>Tag</div>
             <div>Visibility</div>
             <div></div>

@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "구독 취소",
   "email.greetings": "안녕하세요!",
   "email.new_mention.text": "<strong>{userName}</strong>님이 <strong>{title} ({postLink})</strong>에서 당신을 언급했습니다.",
+  "email.new_reply.text": "<strong>{userName}</strong>님이 <strong>{title} ({postLink})</strong>에 남긴 당신의 댓글에 답글을 달았습니다.",
+  "email.new_post_approval.text": "<strong>{userName}</strong>님이 승인이 필요한 새 게시물을 작성했습니다: <strong>{title} ({postLink})</strong>.",
+  "email.new_comment_approval.text": "<strong>{userName}</strong>님이 <strong>{title} ({postLink})</strong>에 승인이 필요한 댓글을 남겼습니다.",
   "email.greetings_name": "안녕하세요, {name}!",
   "email.operation_confirmation": "아래 링크를 클릭하여 이 작업을 확인하세요.",
   "email.footer.noreply": "본 이메일은 수신이 불가능한 알림 전용 주소에서 발송되었습니다. 회신하지 마시기 바랍니다.",
@@ -68,5 +71,16 @@
   "feed.post.footer": "\n\n---\n{response_footer}\n{votes, plural, one {# vote} other {# votes}}, {comments, plural, one {# comment} other {# comments}} - [웹에서]({web_link}) 또는 [피드로]({feed_link}) 보기",
   "email.signin_email.your_code": "로그인 코드는 다음과 같습니다.",
   "email.signin_email.code_expires": "이 코드는 15분 후에 만료됩니다.",
-  "email.signin_email.alternative": "또는 아래 링크를 클릭하여 바로 로그인할 수 있습니다."
+  "email.signin_email.alternative": "또는 아래 링크를 클릭하여 바로 로그인할 수 있습니다.",
+  "email.delete_account_requested.subject": "귀하의 Fider 사이트 {tenantName}는 삭제될 예정입니다.",
+  "email.delete_account_requested.text": "귀하의 Fider 사이트 <strong>{tenantName}</strong> 및 사이트 내 모든 콘텐츠(사용자, 게시물, 댓글, 투표 등)를 영구 삭제해 달라는 요청을 받았습니다.",
+  "email.delete_account_requested.scheduled": "삭제 작업은 <strong>{scheduledAt}</strong>에 예약되어 있습니다. 일단 실행되면 되돌릴 수 없습니다.",
+  "email.delete_account_requested.cancel": "삭제를 요청하지 않았거나 마음이 바뀌셨나요? 아래 링크를 사용하여 삭제를 취소하세요.",
+  "email.delete_account_completed.subject": "귀하의 Fider 사이트 {tenantName}이 삭제되었습니다.",
+  "email.delete_account_completed.text": "귀하의 Fider 사이트 <strong>{tenantName}</strong> ({subdomain}) 및 모든 데이터가 영구적으로 삭제되었습니다. 이 작업은 복구할 수 없습니다.",
+  "feed.global.title": "{count, plural, other {(투표 {count}) {title}}}",
+  "feed.post.title": "# {title}\n{votes, plural, other {투표 #}}, {comments, plural, other {댓글 #}}\n\n---\n",
+  "validation.custom.maximagepixels": "이미지 크기가 너무 큽니다. 해상도를 낮춘 이미지를 업로드해 주세요.",
+  "validation.custom.imageprocessingbusy": "서버가 다른 이미지를 처리 ​​중입니다. 잠시 후 다시 시도해 주세요.",
+  "validation.custom.invalidreplyparent": "이 댓글에는 답글을 달 수 없습니다."
 }

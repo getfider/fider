@@ -15,6 +15,7 @@ import (
 
 	"github.com/getfider/fider/app/actions"
 	"github.com/getfider/fider/app/pkg/web"
+	webutil "github.com/getfider/fider/app/pkg/web/util"
 )
 
 // ChangeUserEmail register the intent of changing user email
@@ -65,6 +66,14 @@ func VerifyChangeEmailKey() web.HandlerFunc {
 		if err != nil {
 			return c.Failure(err)
 		}
+
+		// The email is the account credential, so sign out every other session
+		// and give this one a fresh token
+		getUser := &query.GetUserByID{UserID: result.UserID, TenantID: c.Tenant().ID}
+		if err = bus.Dispatch(c, &cmd.RotateUserSecurityStamp{UserID: result.UserID}, getUser); err != nil {
+			return c.Failure(err)
+		}
+		webutil.AddAuthUserCookie(c, getUser.Result)
 
 		if env.Config.UserList.Enabled {
 			c.Enqueue(tasks.UserListUpdateUser(c.User().ID, "", result.Email))
@@ -154,7 +163,7 @@ func ChangeUserRole() web.HandlerFunc {
 // DeleteUser erases current user personal data and sign them out
 func DeleteUser() web.HandlerFunc {
 	return func(c *web.Context) error {
-		if err := bus.Dispatch(c, &cmd.DeleteCurrentUser{}); err != nil {
+		if err := bus.Dispatch(c, &cmd.DeleteUser{UserID: c.User().ID}); err != nil {
 			return c.Failure(err)
 		}
 

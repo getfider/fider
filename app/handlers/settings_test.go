@@ -77,6 +77,47 @@ func TestUpdateUserSettingsHandler_ValidName(t *testing.T) {
 	Expect(newName).Equals("Jon Stark")
 }
 
+func TestUpdateUserSettingsHandler_NullAvatar(t *testing.T) {
+	RegisterT(t)
+
+	var updateUser *cmd.UpdateCurrentUser
+	bus.AddHandler(func(ctx context.Context, c *cmd.UpdateCurrentUser) error {
+		updateUser = c
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.UpdateCurrentUserSettings) error {
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, c *cmd.UploadImage) error {
+		Expect(c.Image).IsNotNil()
+		return nil
+	})
+
+	server := mock.NewServer()
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		ExecutePost(handlers.UpdateUserSettings(), `{ "name": "Jon Stark", "avatarType": "letter", "avatar": null }`)
+
+	Expect(code).Equals(http.StatusOK)
+	Expect(updateUser.Avatar).IsNotNil()
+	Expect(updateUser.Avatar.BlobKey).Equals(mock.JonSnow.AvatarBlobKey)
+}
+
+func TestUpdateUserSettingsHandler_NullAvatar_CustomAvatarType(t *testing.T) {
+	RegisterT(t)
+
+	server := mock.NewServer()
+	code, _ := server.
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.JonSnow).
+		ExecutePost(handlers.UpdateUserSettings(), `{ "name": "Jon Stark", "avatarType": "custom", "avatar": null }`)
+
+	Expect(code).Equals(http.StatusBadRequest)
+}
+
 func TestUpdateUserSettingsHandler_NewSettings(t *testing.T) {
 	RegisterT(t)
 
@@ -123,6 +164,7 @@ func TestUpdateUserSettingsHandler_NewSettings(t *testing.T) {
 
 func TestChangeRoleHandler_Valid(t *testing.T) {
 	RegisterT(t)
+	ownerIs(mock.JonSnow)
 
 	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
 		if q.UserID == mock.AryaStark.ID {
@@ -243,7 +285,17 @@ func TestVerifyChangeEmailKeyHandler_Success(t *testing.T) {
 		return nil
 	})
 
-	code, _ := server.
+	bus.AddHandler(func(ctx context.Context, c *cmd.RotateUserSecurityStamp) error {
+		Expect(c.UserID).Equals(mock.JonSnow.ID)
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetUserByID) error {
+		q.Result = mock.JonSnow
+		return nil
+	})
+
+	code, response := server.
 		OnTenant(mock.DemoTenant).
 		AsUser(mock.JonSnow).
 		WithURL("/change-email/verify?k=" + key).
@@ -253,6 +305,8 @@ func TestVerifyChangeEmailKeyHandler_Success(t *testing.T) {
 	ExpectHandler(&query.GetVerificationByKey{}).CalledOnce()
 	ExpectHandler(&cmd.ChangeUserEmail{}).CalledOnce()
 	ExpectHandler(&cmd.SetKeyAsVerified{}).CalledOnce()
+	ExpectHandler(&cmd.RotateUserSecurityStamp{}).CalledOnce()
+	ExpectFiderAuthCookie(response, mock.JonSnow)
 }
 
 func TestVerifyChangeEmailKeyHandler_DifferentUser(t *testing.T) {
@@ -286,8 +340,8 @@ func TestVerifyChangeEmailKeyHandler_DifferentUser(t *testing.T) {
 func TestDeleteUserHandler(t *testing.T) {
 	RegisterT(t)
 
-	var deleteCmd *cmd.DeleteCurrentUser
-	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteCurrentUser) error {
+	var deleteCmd *cmd.DeleteUser
+	bus.AddHandler(func(ctx context.Context, c *cmd.DeleteUser) error {
 		deleteCmd = c
 		return nil
 	})

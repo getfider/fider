@@ -2,6 +2,7 @@ package actions_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/getfider/fider/app/models/dto"
@@ -13,6 +14,7 @@ import (
 	"github.com/getfider/fider/app/models/query"
 	. "github.com/getfider/fider/app/pkg/assert"
 	"github.com/getfider/fider/app/pkg/bus"
+	"github.com/getfider/fider/app/pkg/env"
 	"github.com/getfider/fider/app/pkg/rand"
 )
 
@@ -185,6 +187,48 @@ func TestCreateEditOAuthConfig_EditExisting_OmitSecret(t *testing.T) {
 	Expect(action.ClientSecret).Equals("MY_OLD_SECRET")
 }
 
+func TestCreateEditOAuthConfig_EmptySecret_SecretFromEnv(t *testing.T) {
+	RegisterT(t)
+
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+	env.Config.HostMode = "single"
+	env.Config.OAuth.Custom.ClientID = "823187ahjjfdha8fds7yfdashfjkdsa"
+	env.Config.OAuth.Custom.Secret = "env-secret"
+	env.Config.OAuth.Custom.TokenURL = "http://provider/oauth/token"
+
+	bus.AddHandler(func(ctx context.Context, q *query.ListActiveOAuthProviders) error {
+		q.Result = []*dto.OAuthProviderOption{}
+		return nil
+	})
+
+	newAction := func(clientID string) *actions.CreateEditOAuthConfig {
+		action := actions.NewCreateEditOAuthConfig()
+		action.DisplayName = "My Provider"
+		action.Status = enum.OAuthConfigEnabled
+		action.ClientID = clientID
+		action.AuthorizeURL = "http://provider/oauth/authorize"
+		action.TokenURL = "http://provider/oauth/token"
+		action.Scope = "profile email"
+		action.JSONUserIDPath = "user.id"
+		return action
+	}
+	ctx := context.WithValue(context.Background(), app.TenantCtxKey, &entity.Tenant{
+		IsEmailAuthAllowed: true,
+	})
+
+	ExpectSuccess(newAction("823187ahjjfdha8fds7yfdashfjkdsa").Validate(ctx, nil))
+
+	result := newAction("another-client-id").Validate(ctx, nil)
+	ExpectFailed(result, "clientSecret")
+	Expect(result.Errors[0].Message).Equals("Client Secret is required.")
+
+	env.Config.OAuth.Custom.TokenURL = ""
+	ExpectFailed(newAction("823187ahjjfdha8fds7yfdashfjkdsa").Validate(ctx, nil), "clientSecret")
+}
+
 func TestCreateEditOAuthConfig_EditNonExisting(t *testing.T) {
 	RegisterT(t)
 
@@ -216,4 +260,33 @@ func TestCreateEditOAuthConfig_EditNonExisting(t *testing.T) {
 	result := action.Validate(ctx, nil)
 	Expect(result.Err).Equals(app.ErrNotFound)
 	Expect(result.Ok).IsFalse()
+}
+
+func TestCreateEditOAuthConfig_NullLogo(t *testing.T) {
+	RegisterT(t)
+
+	action := actions.NewCreateEditOAuthConfig()
+	err := json.Unmarshal([]byte(`{
+		"displayName": "My Provider",
+		"status": 2,
+		"clientID": "823187ahjjfdha8fds7yfdashfjkdsa",
+		"clientSecret": "secret",
+		"authorizeURL": "http://provider/oauth/authorize",
+		"tokenURL": "http://provider/oauth/token",
+		"scope": "profile email",
+		"profileURL": "http://provider/profile/me",
+		"jsonUserIDPath": "user.id",
+		"jsonUserNamePath": "user.name",
+		"logo": null
+	}`), action)
+	Expect(err).IsNil()
+	Expect(action.Logo).IsNil()
+
+	ctx := context.WithValue(context.Background(), app.TenantCtxKey, &entity.Tenant{
+		IsEmailAuthAllowed: true,
+	})
+
+	result := action.Validate(ctx, nil)
+	ExpectSuccess(result)
+	Expect(action.Logo).IsNotNil()
 }

@@ -1,4 +1,4 @@
-@import "~@fider/assets/styles/variables.scss";
+@use "@fider/assets/styles/variables.scss" as *;
 
 .c-share-feedback {
   background-color: var(--colors-gray-200);
@@ -60,4 +60,10 @@
       transform: translateY(0);
     }
   }
+}
+
+// Sign-in is inert until the title is long enough, so dim it to match
+.c-share-feedback-signin--locked {
+  opacity: 0.45;
+  transition: opacity 0.2s;
 }

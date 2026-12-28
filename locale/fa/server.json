@@ -44,6 +44,9 @@
   "email.subscription.unsubscribe": "لغو اشتراک",
   "email.greetings": "سلام!",
   "email.new_mention.text": "<strong>{userName}</strong> در <strong>{title} ({postLink})</strong> شما را منشن کرد.",
+  "email.new_reply.text": "<strong>{userName}</strong> به نظر شما در <strong>{title} ({postLink})</strong> پاسخ داد.",
+  "email.new_post_approval.text": "<strong>{userName}</strong> یک پست جدید برای تأیید ایجاد کرد: <strong>{title} ({postLink})</strong>.",
+  "email.new_comment_approval.text": "<strong>{userName}</strong> نظری در <strong>{title} ({postLink})</strong> گذاشت که نیاز به تأیید دارد.",
   "email.greetings_name": "سلام، {name}!",
   "email.operation_confirmation": "برای تأیید این عملیات روی لینک زیر کلیک کنید.",
   "email.footer.noreply": "این ایمیل از یک نشانیِ صرفاً اعلانی ارسال شده است که قادر به دریافت ایمیل نیست. لطفاً به این پیام پاسخ ندهید.",
@@ -70,5 +73,14 @@
   "feed.post.footer": "\n\n---\n{response_footer}\n{votes, plural, one {# رأی} other {# رأی}}, {comments, plural, one {# دیدگاه} other {# دیدگاه}} - مشاهده [در وب]({web_link}) یا [به‌صورت فید]({feed_link})",
   "email.signin_email.your_code": "کد ورود شما عبارت است از:",
   "email.signin_email.code_expires": "این کد تا ۱۵ دقیقه دیگر اعتبار دارد.",
-  "email.signin_email.alternative": "یا می‌توانید برای ورود مستقیم روی لینک زیر کلیک کنید:"
+  "email.signin_email.alternative": "یا می‌توانید برای ورود مستقیم روی لینک زیر کلیک کنید:",
+  "email.delete_account_requested.subject": "سایت فیدر شما {tenantName} قرار است حذف شود.",
+  "email.delete_account_requested.text": "ما درخواستی برای حذف دائمی سایت Fider شما <strong>{tenantName}</strong> و هر آنچه در آن است - همه کاربران، پست‌ها، نظرات و آرا - دریافت کردیم.",
+  "email.delete_account_requested.scheduled": "عملیات حذف برای <strong>{scheduledAt}</strong> برنامه‌ریزی شده است. پس از اجرا، دیگر قابل بازگشت نیست.",
+  "email.delete_account_requested.cancel": "آیا این را درخواست نکرده‌اید یا نظرتان عوض شده است؟ قبل از آن، از لینک زیر برای لغو حذف استفاده کنید:",
+  "email.delete_account_completed.subject": "سایت فیدر شما {tenantName} حذف شده است",
+  "email.delete_account_completed.text": "سایت Fider شما <strong>{tenantName}</strong> ({subdomain}) و تمام داده‌های آن اکنون به طور دائم حذف شده‌اند. این حذف قابل بازگشت نیست.",
+  "validation.custom.maximagepixels": "ابعاد تصویر خیلی بزرگ است، لطفاً تصویری با وضوح پایین‌تر بارگذاری کنید.",
+  "validation.custom.imageprocessingbusy": "سرور مشغول پردازش تصاویر دیگر است. لطفاً چند لحظه دیگر دوباره امتحان کنید.",
+  "validation.custom.invalidreplyparent": "شما نمی‌توانید به این نظر پاسخ دهید."
 }

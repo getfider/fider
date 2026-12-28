@@ -4,12 +4,12 @@ import IconCheckCircle from "@fider/assets/images/heroicons-check-circle.svg"
 
 import React, { useState, useCallback } from "react"
 import { Post, Tag } from "@fider/models"
-import { Header, Button, Icon, ResponseLozenge, ShowTag, Moment } from "@fider/components"
+import { Button, Icon, ResponseLozenge, ShowTag, Moment } from "@fider/components"
 import { VStack, HStack } from "@fider/components/layout"
 import { useFider, usePostOverlay } from "@fider/hooks"
 import { actions } from "@fider/services"
 import { PostDetails } from "@fider/components/PostDetails"
-import { Trans } from "@lingui/react/macro"
+import { Trans, Plural } from "@lingui/react/macro"
 
 interface RoadmapPageProps {
   plannedPosts?: Post[]
@@ -40,6 +40,7 @@ const RoadmapPost = (props: { post: Post; tags: Tag[]; status: string; onPostCli
   const isModerationEnabled = fider.session.tenant.isModerationEnabled
   const isPending = isModerationEnabled && !props.post.isApproved
   const isCompleted = props.status === "completed"
+  const votes = props.post.votesCount
 
   const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (props.onPostClick) {
@@ -73,8 +74,7 @@ const RoadmapPost = (props: { post: Post; tags: Tag[]; status: string; onPostCli
           </HStack>
         ) : (
           <span className="c-roadmap-post__votes">
-            <span className="text-semibold">{props.post.votesCount}</span>{" "}
-            {props.post.votesCount === 1 ? <Trans id="label.vote">Vote</Trans> : <Trans id="label.votes">Votes</Trans>}
+            <span className="text-semibold">{votes}</span> <Plural id="label.votecount" value={votes} one="Vote" other="Votes" />
           </span>
         )}
       </VStack>
@@ -163,9 +163,9 @@ const RoadmapBoard = (props: RoadmapPageProps) => {
     onPostClosed: () => reloadPosts(),
   })
 
-  const hasNoActivePosts = plannedPosts.length === 0 && startedPosts.length === 0
+  const hasNoPosts = plannedPosts.length === 0 && startedPosts.length === 0 && completedPosts.length === 0
 
-  if (hasNoActivePosts && selectedPostId === null) {
+  if (hasNoPosts && selectedPostId === null) {
     return <RoadmapBlankState />
   }
 
@@ -211,7 +211,14 @@ const RoadmapBoard = (props: RoadmapPageProps) => {
               </span>
             </HStack>
           </Button>
-          <PostDetails postNumber={selectedPostId} onDataChanged={() => setIsPostDirty(true)} />
+          <PostDetails
+            postNumber={selectedPostId}
+            onDataChanged={() => setIsPostDirty(true)}
+            onPostRemoved={() => {
+              setIsPostDirty(true)
+              handleCloseOverlay()
+            }}
+          />
         </div>
       )}
     </div>
@@ -294,12 +301,7 @@ const RoadmapPage = (props: RoadmapPageProps) => {
   const fider = useFider()
   const hasRoadmap = fider.isSingleHostMode() || fider.session.tenant.isPro
 
-  return (
-    <>
-      <Header />
-      {hasRoadmap ? <RoadmapBoard {...props} /> : <RoadmapUpsell />}
-    </>
-  )
+  return hasRoadmap ? <RoadmapBoard {...props} /> : <RoadmapUpsell />
 }
 
 export default RoadmapPage

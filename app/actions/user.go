@@ -78,7 +78,7 @@ func (action *ChangeUserRole) Validate(ctx context.Context, user *entity.User) *
 		result.AddFieldFailure("userID", "It is not allowed to change your own Role.")
 	}
 
-	userByID := &query.GetUserByID{UserID: action.UserID}
+	userByID := &query.GetUserByID{UserID: action.UserID, TenantID: user.Tenant.ID}
 	err := bus.Dispatch(ctx, userByID)
 	if err != nil {
 		if errors.Cause(err) == app.ErrNotFound {
@@ -88,6 +88,30 @@ func (action *ChangeUserRole) Validate(ctx context.Context, user *entity.User) *
 		}
 	} else if userByID.Result.Tenant.ID != user.Tenant.ID {
 		result.AddFieldFailure("userID", "User not found.")
+	}
+	return result
+}
+
+//DeleteUser is the action used by an administrator to delete another user
+type DeleteUser struct {
+	UserID int `route:"userID"`
+}
+
+// IsAuthorized returns true if current user is authorized to perform this action
+func (action *DeleteUser) IsAuthorized(ctx context.Context, user *entity.User) bool {
+	return user != nil && user.IsAdministrator() && user.ID != action.UserID
+}
+
+// Validate if current model is valid
+func (action *DeleteUser) Validate(ctx context.Context, user *entity.User) *validate.Result {
+	userByID := &query.GetUserByID{UserID: action.UserID, TenantID: user.Tenant.ID}
+	if err := bus.Dispatch(ctx, userByID); err != nil {
+		return validate.Error(err)
+	}
+
+	result := validate.Success()
+	if userByID.Result.Role == enum.RoleAdministrator {
+		result.AddFieldFailure("userID", "Administrators cannot be deleted. Change their role first.")
 	}
 	return result
 }
