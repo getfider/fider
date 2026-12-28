@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/getfider/fider/app/models/cmd"
 	"github.com/getfider/fider/app/models/entity"
 	"github.com/getfider/fider/app/models/query"
 	"github.com/getfider/fider/app/pkg/bus"
@@ -145,4 +146,22 @@ func TestSitemap_PrivateTenant_WithPosts(t *testing.T) {
 		Execute(handlers.Sitemap())
 
 	Expect(code).Equals(http.StatusNotFound)
+}
+
+func TestLogErrorHandler_MessageIsNotUsedAsFormat(t *testing.T) {
+	RegisterT(t)
+
+	var logged *cmd.LogWarn
+	bus.AddListener(func(ctx context.Context, c *cmd.LogWarn) error {
+		logged = c
+		return nil
+	})
+
+	code, _ := mock.NewServer().
+		ExecutePost(handlers.LogError(), `{ "message": "@{Data}", "data": "@{Data}" }`)
+
+	Expect(code).Equals(http.StatusOK)
+	Expect(logged.Message).Equals("@{Message}")
+	Expect(logged.Props["Message"]).Equals("@{Data}")
+	Expect(logged.Props["Data"]).Equals("@{Data}")
 }
