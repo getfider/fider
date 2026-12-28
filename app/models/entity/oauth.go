@@ -29,6 +29,9 @@ type OAuthConfig struct {
 	JSONUserEmailPath string
 	JSONUserRolesPath string
 	AllowedRoles      string
+
+	// ClientSecretFromEnv is not stored: it tells the admin UI that OAUTH_CUSTOM_SECRET and OAUTH_CUSTOM_TOKENURL replace the stored values
+	ClientSecretFromEnv bool
 }
 
 // MarshalJSON returns the JSON encoding of OAuthConfig
@@ -38,22 +41,23 @@ func (o OAuthConfig) MarshalJSON() ([]byte, error) {
 		secret = o.ClientSecret[0:3] + "..." + o.ClientSecret[len(o.ClientSecret)-3:]
 	}
 	return json.Marshal(map[string]any{
-		"id":                o.ID,
-		"provider":          o.Provider,
-		"displayName":       o.DisplayName,
-		"logoBlobKey":       o.LogoBlobKey,
-		"status":            o.Status,
-		"clientID":          o.ClientID,
-		"clientSecret":      secret,
-		"authorizeURL":      o.AuthorizeURL,
-		"tokenURL":          o.TokenURL,
-		"profileURL":        o.ProfileURL,
-		"scope":             o.Scope,
-		"isTrusted":         o.IsTrusted,
-		"jsonUserIDPath":    o.JSONUserIDPath,
-		"jsonUserNamePath":  o.JSONUserNamePath,
-		"jsonUserEmailPath": o.JSONUserEmailPath,
-		"jsonUserRolesPath": o.JSONUserRolesPath,
-		"allowedRoles":      o.AllowedRoles,
+		"id":                  o.ID,
+		"provider":            o.Provider,
+		"displayName":         o.DisplayName,
+		"logoBlobKey":         o.LogoBlobKey,
+		"status":              o.Status,
+		"clientID":            o.ClientID,
+		"clientSecret":        secret,
+		"clientSecretFromEnv": o.ClientSecretFromEnv,
+		"authorizeURL":        o.AuthorizeURL,
+		"tokenURL":            o.TokenURL,
+		"profileURL":          o.ProfileURL,
+		"scope":               o.Scope,
+		"isTrusted":           o.IsTrusted,
+		"jsonUserIDPath":      o.JSONUserIDPath,
+		"jsonUserNamePath":    o.JSONUserNamePath,
+		"jsonUserEmailPath":   o.JSONUserEmailPath,
+		"jsonUserRolesPath":   o.JSONUserRolesPath,
+		"allowedRoles":        o.AllowedRoles,
 	})
 }

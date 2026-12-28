@@ -16,6 +16,7 @@ import (
 	"github.com/getfider/fider/app/models/query"
 
 	"github.com/getfider/fider/app/pkg/bus"
+	"github.com/getfider/fider/app/pkg/env"
 	"github.com/getfider/fider/app/pkg/errors"
 	"github.com/getfider/fider/app/pkg/jwt"
 	"github.com/getfider/fider/app/pkg/web"
@@ -655,6 +656,89 @@ func TestParseOAuthRawProfile_InvalidInputs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// setCustomOAuthEnv overrides the host mode and custom provider env config for the duration of the test.
+func setCustomOAuthEnv(t *testing.T, hostMode, clientID, secret, tokenURL string) {
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+	env.Config.HostMode = hostMode
+	env.Config.OAuth.Custom.ClientID = clientID
+	env.Config.OAuth.Custom.Secret = secret
+	env.Config.OAuth.Custom.TokenURL = tokenURL
+}
+
+func TestGetConfig_CustomProviderSecretFromEnv(t *testing.T) {
+	const envTokenURL = "https://operator.example/oauth/token"
+	const dbTokenURL = "https://admin-controlled.example/oauth/token"
+
+	testCases := []struct {
+		name             string
+		hostMode         string
+		envClientID      string
+		envSecret        string
+		envTokenURL      string
+		expectedSecret   string
+		expectedTokenURL string
+	}{
+		{"single host, matching client ID", "single", "custom-client-id", "env-secret", envTokenURL, "env-secret", envTokenURL},
+		{"single host, no token URL", "single", "custom-client-id", "env-secret", "", "db-secret", dbTokenURL},
+		{"single host, client ID with trailing newline", "single", "custom-client-id\n", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+		{"single host, client ID in other case", "single", "CUSTOM-CLIENT-ID", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+		{"single host, different client ID", "single", "other-client-id", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+		{"single host, no secret", "single", "custom-client-id", "", envTokenURL, "db-secret", dbTokenURL},
+		{"single host, no client ID", "single", "", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+		{"multi host, matching client ID", "multi", "custom-client-id", "env-secret", envTokenURL, "db-secret", dbTokenURL},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterT(t)
+			bus.Init(&oauth.Service{})
+			setCustomOAuthEnv(t, tc.hostMode, tc.envClientID, tc.envSecret, tc.envTokenURL)
+
+			stored := &entity.OAuthConfig{Provider: "_custom", ClientID: "custom-client-id", ClientSecret: "db-secret", TokenURL: dbTokenURL}
+			bus.AddHandler(func(ctx context.Context, q *query.GetCustomOAuthConfigByProvider) error {
+				q.Result = stored
+				return nil
+			})
+
+			config, err := oauth.GetConfig(context.Background(), "_custom")
+			Expect(err).IsNil()
+			Expect(config.ClientID).Equals("custom-client-id")
+			Expect(config.ClientSecret).Equals(tc.expectedSecret)
+			Expect(config.TokenURL).Equals(tc.expectedTokenURL)
+
+			// The admin API reads the config with this query: it must still get the stored values, never the env ones.
+			adminQuery := &query.GetCustomOAuthConfigByProvider{Provider: "_custom"}
+			Expect(bus.Dispatch(context.Background(), adminQuery)).IsNil()
+			Expect(adminQuery.Result.ClientSecret).Equals("db-secret")
+			Expect(adminQuery.Result.TokenURL).Equals(dbTokenURL)
+		})
+	}
+}
+
+func TestGetConfig_SystemProviderIgnoresCustomSecretFromEnv(t *testing.T) {
+	RegisterT(t)
+	bus.Init(&oauth.Service{})
+	oauth.SetSystemProviderStatus(t, app.GitHubProvider, enum.OAuthConfigEnabled)
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetTenantProviderStatus) error {
+		return nil
+	})
+
+	config, err := oauth.GetConfig(context.Background(), app.GitHubProvider)
+	Expect(err).IsNil()
+	originalSecret := config.ClientSecret
+
+	setCustomOAuthEnv(t, "single", config.ClientID, "env-secret", "https://operator.example/oauth/token")
+
+	config, err = oauth.GetConfig(context.Background(), app.GitHubProvider)
+	Expect(err).IsNil()
+	Expect(config.ClientSecret).Equals(originalSecret)
+	Expect(config.TokenURL).NotEquals("https://operator.example/oauth/token")
 }
 
 func TestGetOAuthRawProfile_BlocksInternalTokenURL(t *testing.T) {

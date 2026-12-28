@@ -115,11 +115,22 @@ export const OAuthForm: React.FC<OAuthFormProps> = (props) => {
               </Button>
             </p>
           )}
+          {props.config && props.config.clientSecretFromEnv && (
+            <p className="text-muted mt-1">
+              The server uses the <strong>OAUTH_CUSTOM_SECRET</strong> environment variable. The value saved here is ignored.
+            </p>
+          )}
         </Input>
 
         <Input field="authorizeURL" label="Authorize URL" maxLength={300} value={authorizeURL} disabled={!isAdmin} onChange={setAuthorizeURL} />
 
-        <Input field="tokenURL" label="Token URL" maxLength={300} value={tokenURL} disabled={!isAdmin} onChange={setTokenURL} />
+        <Input field="tokenURL" label="Token URL" maxLength={300} value={tokenURL} disabled={!isAdmin} onChange={setTokenURL}>
+          {props.config && props.config.clientSecretFromEnv && (
+            <p className="text-muted mt-1">
+              The server uses the <strong>OAUTH_CUSTOM_TOKENURL</strong> environment variable. The value saved here is ignored.
+            </p>
+          )}
+        </Input>
 
         <Input field="scope" label="Scope" maxLength={100} value={scope} disabled={!isAdmin} onChange={setScope}>
           <p className="text-muted mt-1">
