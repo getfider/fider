@@ -70,6 +70,28 @@ func isAllowedOAuthRedirect(origins []string, redirect string) bool {
 	return false
 }
 
+// oauthTarget is the URL's origin and path, rebuilt from the parsed parts so user info or
+// other tricks in the raw string can't make it look like an allowed origin. Comparing the
+// path too is what lets an origin like BASE_URL=https://example.com/feedback match.
+func oauthTarget(u *url.URL) string {
+	return u.Scheme + "://" + u.Host + u.EscapedPath()
+}
+
+// oauthAppPath returns the path without the sub-path Fider is hosted on, if any.
+func oauthAppPath(c *web.Context, path string) string {
+	bp := c.BasePath()
+	if bp == "" {
+		return path
+	}
+	if path == bp {
+		return "/"
+	}
+	if strings.HasPrefix(path, bp+"/") {
+		return path[len(bp):]
+	}
+	return path
+}
+
 // resolveOAuthTenant returns the tenant served on the URL's origin, and false if Fider
 // doesn't serve that origin at all. OAuth state is signed with a process-wide secret, so a
 // valid signature on its own says nothing about whether the redirect it carries was ever
@@ -78,7 +100,7 @@ func isAllowedOAuthRedirect(origins []string, redirect string) bool {
 func resolveOAuthTenant(c *web.Context, u *url.URL) (*entity.Tenant, bool) {
 	origin := u.Scheme + "://" + u.Host
 
-	if origin == web.OAuthBaseURL(c) {
+	if isAllowedOAuthRedirect([]string{web.OAuthBaseURL(c)}, oauthTarget(u)) {
 		return c.Tenant(), true
 	}
 
@@ -146,21 +168,22 @@ func hashSessionID(sessionID string) string {
 // as an open redirect.
 func sanitiseOAuthRedirect(c *web.Context, redirect string) string {
 	u, err := url.Parse(redirect)
+	home := c.BasePath() + "/"
 	if err != nil || redirect == "" {
-		return "/"
+		return home
 	}
 
 	// Protocol relative URLs ("//evil.com") parse with an empty scheme, so check the host
 	// rather than relying on IsAbs.
-	if u.Host != "" && !isAllowedOAuthRedirect(oauthAllowedOrigins(c), u.Scheme+"://"+u.Host) {
-		return "/"
+	if u.Host != "" && !isAllowedOAuthRedirect(oauthAllowedOrigins(c), oauthTarget(u)) {
+		return home
 	}
 
 	// Go parses "///evil.com" as a path with no host, but browsers skip any run of leading
 	// slashes and treat what follows as the host, so a path must not start with "//".
 	path := u.EscapedPath()
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
-		return "/"
+		return home
 	}
 
 	if u.RawQuery != "" {
@@ -405,10 +428,10 @@ func OAuthCallback() web.HandlerFunc {
 		// redeemed on any tenant by whoever received it.
 
 		//Sign up process
-		if redirectURL.Path == "/signup" {
+		if oauthAppPath(c, redirectURL.Path) == "/signup" {
 			// Sign up only runs on the host-wide OAuth address. Anywhere else, the profile
 			// below would be handed to an origin a tenant admin controls.
-			if redirectURL.Scheme+"://"+redirectURL.Host != web.OAuthBaseURL(c) {
+			if !isAllowedOAuthRedirect([]string{web.OAuthBaseURL(c)}, oauthTarget(redirectURL)) {
 				return c.Forbidden()
 			}
 
@@ -453,7 +476,7 @@ func OAuthCallback() web.HandlerFunc {
 		}
 
 		//Test OAuth
-		if redirectURL.Path == fmt.Sprintf("/oauth/%s/echo", provider) {
+		if oauthAppPath(c, redirectURL.Path) == fmt.Sprintf("/oauth/%s/echo", provider) {
 			rawProfile := &query.GetOAuthRawProfile{Provider: provider, Code: code}
 			if err := bus.Dispatch(c, rawProfile); err != nil {
 				handoff.Error = errors.Cause(err).Error()
@@ -497,7 +520,7 @@ func OAuthCallback() web.HandlerFunc {
 		query.Set("redirect", redirectURL.RequestURI())
 		query.Set("handoff", token)
 		redirectURL.RawQuery = query.Encode()
-		redirectURL.Path = fmt.Sprintf("/oauth/%s/token", provider)
+		redirectURL.Path = c.BasePath() + fmt.Sprintf("/oauth/%s/token", provider)
 		return c.Redirect(redirectURL.String())
 	}
 }
@@ -529,11 +552,11 @@ func SignInByOAuth() web.HandlerFunc {
 
 		// Without a tenant the only flow that can complete is sign up, which runs on the
 		// host-wide OAuth address. Everything else needs a tenant to sign in to.
-		if c.Tenant() == nil && redirectURL.Path != "/signup" {
+		if c.Tenant() == nil && oauthAppPath(c, redirectURL.Path) != "/signup" {
 			return c.Forbidden()
 		}
 
-		if c.IsAuthenticated() && redirectURL.Path != fmt.Sprintf("/oauth/%s/echo", provider) {
+		if c.IsAuthenticated() && oauthAppPath(c, redirectURL.Path) != fmt.Sprintf("/oauth/%s/echo", provider) {
 			return c.Redirect(redirect)
 		}
 
