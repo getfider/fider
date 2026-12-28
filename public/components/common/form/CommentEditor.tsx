@@ -494,23 +494,6 @@ const Tiptap: React.FunctionComponent<CommentEditorProps> = (props) => {
       .run()
   }
 
-  // Handle keyboard shortcuts
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (!editor) return
-
-    const isMac = navigator.userAgent.toUpperCase().indexOf("MAC") >= 0
-    const isCmdK = (isMac && event.metaKey && event.key === "k") || (!isMac && event.ctrlKey && event.key === "k")
-
-    if (isCmdK) {
-      event.preventDefault()
-      // Get the text that was highlighted when the user pressed Cmd+K
-      const { from, to } = editor.state.selection
-      const selectedText = editor.state.doc.textBetween(from, to)
-      setSelectedText(selectedText)
-      setIsLinkModalOpen(true)
-    }
-  }
-
   // Only use extensions for rich text mode
   const extensions = [
     // StarterKit without its Link (configured below) or Underline (no markdown form)
@@ -573,6 +556,22 @@ const Tiptap: React.FunctionComponent<CommentEditorProps> = (props) => {
       editorProps: {
         attributes: {
           class: "no-focus",
+        },
+        // Not a listener on editor.view.dom: reading that throws while the editor isn't mounted, and
+        // tiptap can destroy the first editor of a page before React mounts it.
+        handleKeyDown: (view, event) => {
+          const isMac = navigator.userAgent.toUpperCase().indexOf("MAC") >= 0
+          const isCmdK = (isMac && event.metaKey && event.key === "k") || (!isMac && event.ctrlKey && event.key === "k")
+
+          if (isCmdK) {
+            event.preventDefault()
+            // Get the text that was highlighted when the user pressed Cmd+K
+            const { from, to } = view.state.selection
+            setSelectedText(view.state.doc.textBetween(from, to))
+            setIsLinkModalOpen(true)
+          }
+
+          return isCmdK
         },
         handlePaste: (view, event) => {
           // Check if the clipboard has files
@@ -644,18 +643,6 @@ const Tiptap: React.FunctionComponent<CommentEditorProps> = (props) => {
       trackDocumentImages(editor)
     }
   }, [editor])
-
-  // Add keyboard event listener for shortcuts
-  useEffect(() => {
-    if (editor && !isRawMarkdownMode) {
-      const editorElement = editor.view.dom
-      editorElement.addEventListener("keydown", handleKeyDown)
-
-      return () => {
-        editorElement.removeEventListener("keydown", handleKeyDown)
-      }
-    }
-  }, [editor, isRawMarkdownMode])
 
   // Handle textarea changes in markdown mode
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
