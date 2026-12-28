@@ -58,6 +58,13 @@ func RunServer() int {
 			log.Warn(ctx, "OAUTH_CUSTOM_CLIENTID, OAUTH_CUSTOM_SECRET and OAUTH_CUSTOM_TOKENURL must all be set, otherwise they are ignored and the stored Client Secret and Token URL are used.")
 		}
 	}
+	if custom.ProfileURL != "" {
+		if env.IsMultiHostMode() {
+			log.Warn(ctx, "OAUTH_CUSTOM_PROFILEURL is ignored when HOST_MODE is multi.")
+		} else if !env.HasCustomOAuthSecret() {
+			log.Warn(ctx, "OAUTH_CUSTOM_PROFILEURL is ignored unless OAUTH_CUSTOM_CLIENTID, OAUTH_CUSTOM_SECRET and OAUTH_CUSTOM_TOKENURL are all set.")
+		}
+	}
 
 	copyEtcFiles(ctx)
 	startJobs(ctx)

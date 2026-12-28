@@ -32,6 +32,8 @@ type OAuthConfig struct {
 
 	// ClientSecretFromEnv is not stored: it tells the admin UI that OAUTH_CUSTOM_SECRET and OAUTH_CUSTOM_TOKENURL replace the stored values
 	ClientSecretFromEnv bool
+	// ProfileURLFromEnv is not stored: it tells the admin UI that OAUTH_CUSTOM_PROFILEURL replaces the stored Profile URL
+	ProfileURLFromEnv bool
 }
 
 // MarshalJSON returns the JSON encoding of OAuthConfig
@@ -49,7 +51,8 @@ func (o OAuthConfig) MarshalJSON() ([]byte, error) {
 		"clientID":            o.ClientID,
 		"clientSecret":        secret,
 		"clientSecretFromEnv": o.ClientSecretFromEnv,
-		"authorizeURL":        o.AuthorizeURL,
+		"profileURLFromEnv":   o.ProfileURLFromEnv,
+		"authorizeURL":       o.AuthorizeURL,
 		"tokenURL":            o.TokenURL,
 		"profileURL":          o.ProfileURL,
 		"scope":               o.Scope,

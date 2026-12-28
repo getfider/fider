@@ -586,6 +586,9 @@ func getConfig(ctx context.Context, provider string) (*entity.OAuthConfig, error
 		config := *getCustomOAuth.Result
 		config.ClientSecret = env.Config.OAuth.Custom.Secret
 		config.TokenURL = env.Config.OAuth.Custom.TokenURL
+		if env.CustomOAuthProfileURLApplies(config.ClientID) {
+			config.ProfileURL = env.Config.OAuth.Custom.ProfileURL
+		}
 		return &config, nil
 	}
 
