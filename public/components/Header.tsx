@@ -1,6 +1,7 @@
 import React, { useState } from "react"
 import { SignInModal, RSSModal, TenantLogo, NotificationIndicator, UserMenu, ThemeSwitcher, Icon, Button, ModerationIndicator } from "@fider/components"
 import { useFider } from "@fider/hooks"
+import { appPath } from "@fider/services"
 import { Link } from "./common"
 import { HStack } from "./layout"
 import { Trans } from "@lingui/react/macro"
@@ -18,7 +19,7 @@ export const Header = (props: HeaderProps) => {
   const [isRSSModalOpen, setIsRSSModalOpen] = useState(false)
 
   const pathname = typeof window !== "undefined" ? window.location.pathname : "/"
-  const isRoadmapActive = pathname === "/roadmap"
+  const isRoadmapActive = appPath(pathname) === "/roadmap"
   const isFeedbackActive = !isRoadmapActive
 
   const handleSignInClick = () => {

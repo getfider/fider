@@ -1,12 +1,9 @@
 import { Fider } from "@fider/services"
 
+// Parsed by hand rather than with new URL(): SSR runs in a bare V8 isolate without the URL API
 export function basePath(): string {
-  try {
-    const p = new URL(Fider.settings.baseURL).pathname.replace(/\/$/, "")
-    return p === "/" ? "" : p
-  } catch {
-    return ""
-  }
+  const match = (Fider.settings?.baseURL || "").match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*([^?#]*)/i)
+  return match ? match[1].replace(/\/+$/, "") : ""
 }
 
 // resolveHref prepends basePath() to root-relative hrefs. Non-root-relative
@@ -35,6 +32,7 @@ const nonPageRoute = /^\/(api|_api|feed|static|assets|oauth|signin\/|signout|att
 
 // pathname without the base path, so route checks work when Fider is hosted on a sub-path
 export const appPath = (pathname: string): string => {
+  pathname = pathname || "/"
   const bp = basePath()
   return bp && pathname.startsWith(bp + "/") ? pathname.slice(bp.length) : pathname
 }
