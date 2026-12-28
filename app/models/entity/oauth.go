@@ -52,7 +52,7 @@ func (o OAuthConfig) MarshalJSON() ([]byte, error) {
 		"clientSecret":        secret,
 		"clientSecretFromEnv": o.ClientSecretFromEnv,
 		"profileURLFromEnv":   o.ProfileURLFromEnv,
-		"authorizeURL":       o.AuthorizeURL,
+		"authorizeURL":        o.AuthorizeURL,
 		"tokenURL":            o.TokenURL,
 		"profileURL":          o.ProfileURL,
 		"scope":               o.Scope,

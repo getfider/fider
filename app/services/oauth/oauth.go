@@ -581,7 +581,8 @@ func getConfig(ctx context.Context, provider string) (*entity.OAuthConfig, error
 
 	// In single host mode the client secret of the matching custom provider can come from the environment.
 	// The token URL comes with it, so the secret is only ever sent where the operator set it,
-	// never to a URL an administrator can edit. Both are set on a copy, so they never reach the stored config.
+	// never to a URL an administrator can edit. The Profile URL can be pinned too when the operator set it.
+	// All of them are set on a copy, so they never reach the stored config.
 	if env.CustomOAuthSecretApplies(getCustomOAuth.Result.ClientID) {
 		config := *getCustomOAuth.Result
 		config.ClientSecret = env.Config.OAuth.Custom.Secret
