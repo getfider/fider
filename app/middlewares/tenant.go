@@ -116,17 +116,20 @@ func CheckTenantPrivacy() web.MiddlewareFunc {
 					return c.Failure(err)
 				}
 
-				cleanPath := path.Clean(parsedURL.RequestURI())
+				// Only the path is cleaned: the query string has to survive as is
+				cleanPath := path.Clean(parsedURL.EscapedPath())
 				redirectTarget := ""
 				if strings.HasPrefix(cleanPath, "/") &&
-					cleanPath != "/" &&
 					!strings.HasPrefix(cleanPath, "/signin") &&
 					!strings.HasPrefix(cleanPath, "/signout") &&
 					!strings.Contains(cleanPath, "..") {
-						redirectTarget = cleanPath
+					redirectTarget = cleanPath
+					if parsedURL.RawQuery != "" {
+						redirectTarget += "?" + parsedURL.RawQuery
+					}
 				}
 
-				if redirectTarget != "" {
+				if redirectTarget != "" && redirectTarget != "/" {
 					return c.RedirectTo("/signin?redirect=" + url.QueryEscape(redirectTarget))
 				}
 				return c.RedirectTo("/signin")

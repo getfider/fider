@@ -11,8 +11,8 @@ interface LinkProps extends Omit<AnchorProps, "href"> {
 // Link is a thin wrapper around <a> that runs the href through resolveHref()
 // so callers can write natural root-relative paths (e.g. "/posts/1") without
 // worrying about sub-path hosting. Use in place of <a> for any in-app
-// navigation. External URLs, fragments, and already-prefixed hrefs pass
-// through unchanged.
+// navigation. External URLs and fragments pass through unchanged. Don't
+// add basePath() yourself, it would be applied twice.
 export const Link: React.FC<LinkProps> = ({ href, children, ...rest }) => {
   return (
     <a href={resolveHref(href)} {...rest}>

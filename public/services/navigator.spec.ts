@@ -1,4 +1,4 @@
-import { resolveHref } from "./navigator"
+import { appPath, resolveHref } from "./navigator"
 import { Fider } from "./fider"
 
 beforeAll(() => {
@@ -39,15 +39,10 @@ describe("resolveHref", () => {
       })
     })
 
-    test("is idempotent when called with an already-prefixed href", () => {
-      withBaseURL("https://example.com/feedback", () => {
-        expect(resolveHref("/feedback/posts/1")).toBe("/feedback/posts/1")
-      })
-    })
-
-    test("handles a trailing slash in baseURL", () => {
-      withBaseURL("https://example.com/feedback/", () => {
-        expect(resolveHref("/posts/1")).toBe("/feedback/posts/1")
+    test("prefixes app routes that look like the sub-path", () => {
+      withBaseURL("https://example.com/api", () => {
+        expect(resolveHref("/api/v1/posts/1")).toBe("/api/api/v1/posts/1")
+        expect(resolveHref("/api")).toBe("/api/api")
       })
     })
   })
@@ -66,15 +61,28 @@ describe("resolveHref", () => {
     })
   })
 
-  test("never produces a protocol-relative URL from repeated slashes", () => {
-    withBaseURL("http://example.com//evil.com", () => {
-      expect(resolveHref("/posts/1")).toBe("/evil.com/posts/1")
-    })
-  })
-
   test("returns the input unchanged when baseURL is malformed", () => {
     withBaseURL("not a url", () => {
       expect(resolveHref("/posts/1")).toBe("/posts/1")
+    })
+  })
+})
+
+describe("appPath", () => {
+  test("returns browser paths unchanged at the domain root", () => {
+    withBaseURL("https://example.com", () => {
+      expect(appPath("/")).toBe("/")
+      expect(appPath("/api/v1/posts")).toBe("/api/v1/posts")
+    })
+  })
+
+  test("removes the sub-path once", () => {
+    withBaseURL("https://example.com/api", () => {
+      expect(appPath("/api")).toBe("/")
+      expect(appPath("/api/")).toBe("/")
+      expect(appPath("/api/posts/1")).toBe("/posts/1")
+      expect(appPath("/api/api/v1/posts/1")).toBe("/api/v1/posts/1")
+      expect(appPath("/apiary")).toBe("/apiary")
     })
   })
 })

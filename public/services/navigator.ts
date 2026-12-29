@@ -3,20 +3,16 @@ import { Fider } from "@fider/services"
 // Parsed by hand rather than with new URL(): SSR runs in a bare V8 isolate without the URL API
 export function basePath(): string {
   const match = (Fider.settings?.baseURL || "").match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*([^?#]*)/i)
-  // Collapse repeated slashes so a path like "//evil" can never become a protocol-relative URL
-  return match ? match[1].replace(/\/{2,}/g, "/").replace(/\/+$/, "") : ""
+  // The server normalizes the path when it loads BASE_URL, so it's used as is
+  return match ? match[1] : ""
 }
 
-// resolveHref prepends basePath() to root-relative hrefs. Non-root-relative
-// hrefs (absolute URLs, fragments, mailto:, etc.) and already-prefixed hrefs
-// are returned unchanged, making this safe to apply idempotently.
+// resolveHref turns an app route ("/posts/1") into a browser path ("/feedback/posts/1").
+// Other hrefs (absolute URLs, fragments, mailto:, etc.) are returned unchanged.
+// Never pass it a path that already has the base path: with a mount of /api, "/api/v1/posts"
+// is an app route, so the two can't be told apart. Use appPath() to go the other way.
 export function resolveHref(href: string): string {
-  if (!href.startsWith("/")) return href
-  const bp = basePath()
-  if (bp && href !== bp && !href.startsWith(bp + "/")) {
-    return bp + href
-  }
-  return href
+  return href.startsWith("/") ? basePath() + href : href
 }
 
 export interface PageData {
@@ -31,10 +27,13 @@ let pageListener: PageListener | undefined
 // Routes that are not React pages, or have side effects on GET: always full navigation
 const nonPageRoute = /^\/(api|_api|feed|static|assets|oauth|signin\/|signout|attachments|images|admin\/export\/)/
 
-// pathname without the base path, so route checks work when Fider is hosted on a sub-path
+// The reverse of resolveHref: turns a browser path (window.location.pathname) into an app route
 export const appPath = (pathname: string): string => {
   pathname = pathname || "/"
   const bp = basePath()
+  if (bp && pathname === bp) {
+    return "/"
+  }
   return bp && pathname.startsWith(bp + "/") ? pathname.slice(bp.length) : pathname
 }
 

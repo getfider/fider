@@ -76,6 +76,7 @@ func TestCallbackHandler_SubPath_OutsidePrefix(t *testing.T) {
 	for _, redirect := range []string{
 		"http://feedback.test/other",
 		"http://feedback.test/feedbackevil",
+		"http://feedback.test/feedback/../other",
 		"http://feedback.test",
 		"http://evil.com/feedback/posts/1",
 	} {
@@ -148,4 +149,58 @@ func TestOAuthTokenHandler_SubPath_RejectedRedirectGoesHome(t *testing.T) {
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
 	Expect(response.Header().Get("Location")).Equals("/feedback/")
+}
+
+// A relative redirect has to stay inside the prefix too, also once the browser resolves it.
+func TestOAuthTokenHandler_SubPath_RelativeRedirect(t *testing.T) {
+	RegisterT(t)
+	useSubPath(t)
+
+	for redirect, expected := range map[string]string{
+		"/feedback":                              "/feedback",
+		"/feedback/":                             "/feedback/",
+		"/feedback?view=recent":                  "/feedback?view=recent",
+		"/feedback/posts/1?a=b%26c&d=../":        "/feedback/posts/1?a=b%26c&d=../",
+		"/feedback/a/../posts/1":                 "/feedback/a/../posts/1",
+		"/":                                      "/feedback/",
+		"/other":                                 "/feedback/",
+		"/feedbackevil":                          "/feedback/",
+		"/feedback/../other":                     "/feedback/",
+		"/feedback/%2e%2E/other":                 "/feedback/",
+		"/feedback/a%2fb/../../other":            "/feedback/",
+		"http://feedback.test/feedback/../other": "/feedback/",
+	} {
+		code, response := mock.NewSingleTenantServer().
+			WithURL("http://feedback.test/feedback/oauth/facebook/token?redirect="+url.QueryEscape(redirect)).
+			OnTenant(mock.AvengersTenant).
+			AddParam("provider", app.FacebookProvider).
+			AddCookie(web.CookieSessionName, "MY_SESSION_ID").
+			Use(middlewares.Session()).
+			Execute(handlers.OAuthToken())
+
+		Expect(code).Equals(http.StatusTemporaryRedirect)
+		Expect(response.Header().Get("Location")).Equals(expected)
+	}
+}
+
+func TestSignInByOAuthHandler_SubPath_OutsidePrefix(t *testing.T) {
+	RegisterT(t)
+	useSubPath(t)
+	initOAuthWithMocks()
+
+	for _, redirect := range []string{
+		"http://feedback.test/other",
+		"http://feedback.test/feedback/../other",
+		"http://feedback.test/feedback/%2e%2e/other",
+	} {
+		code, _ := mock.NewSingleTenantServer().
+			WithURL("http://feedback.test/feedback/oauth/facebook?redirect="+url.QueryEscape(redirect)).
+			OnTenant(mock.AvengersTenant).
+			AddParam("provider", app.FacebookProvider).
+			AddCookie(web.CookieSessionName, "MY_SESSION_ID").
+			Use(middlewares.Session()).
+			Execute(handlers.SignInByOAuth())
+
+		Expect(code).Equals(http.StatusForbidden)
+	}
 }

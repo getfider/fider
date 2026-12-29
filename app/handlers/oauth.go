@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -74,7 +75,16 @@ func isAllowedOAuthRedirect(origins []string, redirect string) bool {
 // other tricks in the raw string can't make it look like an allowed origin. Comparing the
 // path too is what lets an origin like BASE_URL=https://example.com/feedback match.
 func oauthTarget(u *url.URL) string {
-	return u.Scheme + "://" + u.Host + u.EscapedPath()
+	return u.Scheme + "://" + u.Host + resolvedPath(u)
+}
+
+// resolvedPath returns the URL's path with its dot segments resolved the way a browser does,
+// where "%2e" is a dot too. "/feedback/../other" starts with /feedback but leads to /other.
+func resolvedPath(u *url.URL) string {
+	if u.Path == "" {
+		return ""
+	}
+	return path.Clean(strings.NewReplacer("%2e", ".", "%2E", ".").Replace(u.EscapedPath()))
 }
 
 // oauthAppPath returns the path without the sub-path Fider is hosted on, if any.
@@ -183,6 +193,11 @@ func sanitiseOAuthRedirect(c *web.Context, redirect string) string {
 	// slashes and treat what follows as the host, so a path must not start with "//".
 	path := u.EscapedPath()
 	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return home
+	}
+
+	// On a sub-path the rest of the host may be another app
+	if !isAllowedOAuthRedirect([]string{c.BasePath()}, resolvedPath(u)) {
 		return home
 	}
 
@@ -546,7 +561,7 @@ func SignInByOAuth() web.HandlerFunc {
 		}
 
 		redirectURL, err := url.ParseRequestURI(redirect)
-		if err != nil {
+		if err != nil || !isAllowedOAuthRedirect(origins, oauthTarget(redirectURL)) {
 			return c.Forbidden()
 		}
 

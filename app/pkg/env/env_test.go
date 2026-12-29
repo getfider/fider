@@ -132,3 +132,49 @@ func TestLogSqlDefaultsToFalse(t *testing.T) {
 	env.Reload()
 	Expect(env.Config.Log.Sql).IsFalse()
 }
+
+func TestReload_NormalizesBaseURL(t *testing.T) {
+	RegisterT(t)
+
+	t.Cleanup(env.Reload)
+	t.Setenv("HOST_MODE", "single")
+	t.Setenv("HOST_DOMAIN", "")
+
+	for input, expected := range map[string]string{
+		"https://example.com":                   "https://example.com",
+		"https://example.com/":                  "https://example.com",
+		"http://localhost:3000":                 "http://localhost:3000",
+		"https://example.com/feedback":          "https://example.com/feedback",
+		"https://example.com/feedback//":        "https://example.com/feedback",
+		"https://example.com//tools///feedback": "https://example.com/tools/feedback",
+		"https://example.com//evil.com":         "https://example.com/evil.com",
+		"https://example.com/a/../feedback/.":   "https://example.com/feedback",
+	} {
+		t.Setenv("BASE_URL", input)
+		env.Reload()
+		Expect(env.Config.BaseURL).Equals(expected)
+	}
+}
+
+func TestReload_RejectsInvalidBaseURL(t *testing.T) {
+	RegisterT(t)
+
+	t.Cleanup(env.Reload)
+	t.Setenv("HOST_MODE", "single")
+	t.Setenv("HOST_DOMAIN", "")
+
+	for _, input := range []string{
+		"example.com/feedback",
+		"localhost:3000",
+		"ftp://example.com",
+		"https:///feedback",
+		"https://example.com/feed%62ack",
+		"https://example.com/feed back",
+		`https://example.com/\evil.com`,
+		"https://example.com/feedback?a=b",
+		"https://example.com/feedback#a",
+	} {
+		t.Setenv("BASE_URL", input)
+		Expect(env.Reload).Panics()
+	}
+}

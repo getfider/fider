@@ -415,14 +415,12 @@ func (c *Context) BaseURL() string {
 // BasePath returns the path prefix from BASE_URL for sub-path hosting.
 // Returns "" when Fider is hosted at the domain root, or "/feedback" when
 // hosted at example.com/feedback. Use this for building redirect paths.
+// The path is already normalized, see env.Reload.
 func (c *Context) BasePath() string {
 	if env.IsSingleHostMode() {
 		u, err := url.Parse(env.Config.BaseURL)
 		if err == nil {
-			p := strings.TrimRight(u.Path, "/")
-			if p != "" {
-				return p
-			}
+			return u.Path
 		}
 	}
 	return ""

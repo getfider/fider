@@ -1,4 +1,4 @@
-import { analytics, notify, truncate, Fider, resolveHref } from "@fider/services"
+import { analytics, appPath, notify, truncate, Fider, resolveHref } from "@fider/services"
 import { i18n } from "@lingui/core"
 
 export interface ErrorItem {
@@ -33,7 +33,8 @@ async function toResult<T>(response: Response): Promise<Result<T>> {
     // invalidated (e.g. security stamp rotated after an OAuth allowed-roles change).
     // Redirect to /signin so they re-authenticate and the role check runs again.
     if (Fider.session.isAuthenticated) {
-      const redirect = encodeURIComponent(window.location.pathname + window.location.search)
+      // The redirect is an app route, same as the one the server sends; the sign in page adds BASE_URL
+      const redirect = encodeURIComponent(appPath(window.location.pathname) + window.location.search)
       window.location.href = resolveHref(`/signin?redirect=${redirect}`)
       // Return a never-resolving promise so no further code runs while navigating.
       // eslint-disable-next-line @typescript-eslint/no-empty-function
