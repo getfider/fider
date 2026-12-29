@@ -66,6 +66,12 @@ describe("resolveHref", () => {
     })
   })
 
+  test("never produces a protocol-relative URL from repeated slashes", () => {
+    withBaseURL("http://example.com//evil.com", () => {
+      expect(resolveHref("/posts/1")).toBe("/evil.com/posts/1")
+    })
+  })
+
   test("returns the input unchanged when baseURL is malformed", () => {
     withBaseURL("not a url", () => {
       expect(resolveHref("/posts/1")).toBe("/posts/1")

@@ -3,7 +3,8 @@ import { Fider } from "@fider/services"
 // Parsed by hand rather than with new URL(): SSR runs in a bare V8 isolate without the URL API
 export function basePath(): string {
   const match = (Fider.settings?.baseURL || "").match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*([^?#]*)/i)
-  return match ? match[1].replace(/\/+$/, "") : ""
+  // Collapse repeated slashes so a path like "//evil" can never become a protocol-relative URL
+  return match ? match[1].replace(/\/{2,}/g, "/").replace(/\/+$/, "") : ""
 }
 
 // resolveHref prepends basePath() to root-relative hrefs. Non-root-relative
