@@ -62,7 +62,7 @@ func sendMail(ctx context.Context, c *cmd.SendMail) {
 
 	for _, to := range c.To {
 		if to.Address == "" {
-			return
+			continue
 		}
 
 		u, err := url.Parse(web.BaseURL(ctx))
@@ -76,7 +76,7 @@ func sendMail(ctx context.Context, c *cmd.SendMail) {
 				"Name":    to.Name,
 				"Address": to.Address,
 			})
-			return
+			continue
 		}
 
 		log.Debugf(ctx, "Sending email to @{Address} with template @{TemplateName} and params @{Props}.", dto.Props{
