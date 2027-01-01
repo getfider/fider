@@ -172,7 +172,7 @@ export const truncateHTML = (html: string, maxLength: number): string => {
       continue
     }
     const entity = html[i] === "&" ? /^&[#\w]+;/.exec(html.substring(i)) : null
-    i += entity ? entity[0].length : 1
+    i += entity ? entity[0].length : (html.codePointAt(i) ?? 0) > 0xffff ? 2 : 1
     visible++
   }
   return html
