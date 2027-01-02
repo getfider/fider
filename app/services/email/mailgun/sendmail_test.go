@@ -2,8 +2,12 @@ package mailgun_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
 	"io"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/getfider/fider/app"
@@ -165,6 +169,56 @@ func TestSend_SkipUnlistedAddress(t *testing.T) {
 	})
 
 	Expect(httpclientmock.RequestsHistory).HasLen(0)
+}
+
+func TestSend_FailedSendDoesNotPanic(t *testing.T) {
+	RegisterT(t)
+	reset()
+	email.SetAllowlist("")
+	bus.AddHandler(func(ctx context.Context, c *cmd.HTTPRequest) error {
+		return errors.New("connection refused")
+	})
+
+	bus.Publish(ctx, &cmd.SendMail{
+		From: dto.Recipient{Name: "Fider Test"},
+		To: []dto.Recipient{
+			{Name: "Jon Sow", Address: "jon.snow@got.com"},
+			{Name: "Arya Stark", Address: "arya.stark@got.com"},
+		},
+		TemplateName: "echo_test",
+		Props: dto.Props{
+			"name": "Hello",
+		},
+	})
+
+	Expect(bus.GetCallCount(&cmd.HTTPRequest{})).Equals(1)
+}
+
+func TestSend_ErrorStatusIsLoggedAsFailure(t *testing.T) {
+	RegisterT(t)
+	reset()
+	email.SetAllowlist("")
+	bus.AddHandler(func(ctx context.Context, c *cmd.HTTPRequest) error {
+		c.ResponseStatusCode = http.StatusUnauthorized
+		c.ResponseBody = []byte("Forbidden: secret detail")
+		return nil
+	})
+	logged := make([]*cmd.LogError, 0)
+	bus.AddListener(func(ctx context.Context, c *cmd.LogError) {
+		logged = append(logged, c)
+	})
+
+	bus.Publish(ctx, &cmd.SendMail{
+		From:         dto.Recipient{Name: "Fider Test"},
+		To:           []dto.Recipient{{Name: "Jon Sow", Address: "jon.snow@got.com"}},
+		TemplateName: "echo_test",
+		Props:        dto.Props{"name": "Hello"},
+	})
+
+	Expect(logged).HasLen(1)
+	Expect(logged[0].Props["StatusCode"]).Equals(http.StatusUnauthorized)
+	Expect(logged[0].Props["TemplateName"]).Equals("echo_test")
+	Expect(strings.Contains(fmt.Sprint(logged[0]), "secret detail")).IsFalse()
 }
 
 func TestBatch_Success(t *testing.T) {

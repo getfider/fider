@@ -77,10 +77,9 @@ func sendMail(ctx context.Context, c *cmd.SendMail) {
 			continue
 		}
 
-		log.Debugf(ctx, "Sending email to @{Address} with template @{TemplateName} and params @{Props}.", dto.Props{
+		log.Debugf(ctx, "Sending email to @{Address} with template @{TemplateName}.", dto.Props{
 			"Address":      to.Address,
 			"TemplateName": c.TemplateName,
-			"Props":        to.Props,
 		})
 
 		message := email.RenderMessage(ctx, c.TemplateName, c.From.Address, c.Props.Merge(to.Props))
@@ -119,7 +118,12 @@ func sendMail(ctx context.Context, c *cmd.SendMail) {
 
 		result, err := sesClient.SendEmailWithContext(ctx, input)
 		if err != nil {
-			panic(errors.Wrap(err, "failed to send email with template %s", c.TemplateName))
+			log.Errorf(ctx, "Failed to send email to @{Address} with template @{TemplateName}: @{Error}", dto.Props{
+				"Address":      to.Address,
+				"TemplateName": c.TemplateName,
+				"Error":        err.Error(),
+			})
+			continue
 		}
 
 		log.Debugf(ctx, "Email sent with ID @{MessageId}.", dto.Props{
