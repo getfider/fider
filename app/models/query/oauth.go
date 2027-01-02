@@ -28,6 +28,7 @@ type GetOAuthAuthorizationURL struct {
 type GetOAuthProfile struct {
 	Provider string
 	Code     string
+	State    string // the state of the sign-in; a custom provider derives its PKCE verifier from it
 
 	Result *dto.OAuthUserProfile
 }
@@ -35,6 +36,7 @@ type GetOAuthProfile struct {
 type GetOAuthRawProfile struct {
 	Provider string
 	Code     string
+	State    string // the state of the sign-in; a custom provider derives its PKCE verifier from it
 
 	Result string
 }
