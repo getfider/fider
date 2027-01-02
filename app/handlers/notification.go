@@ -70,7 +70,7 @@ func ReadNotification() web.HandlerFunc {
 			return c.Failure(err)
 		}
 
-		return c.Redirect(c.BaseURL() + q.Result.Link)
+		return c.RedirectTo(q.Result.Link)
 	}
 }
 

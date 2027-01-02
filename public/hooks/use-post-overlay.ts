@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, useRef, useCallback } from "react"
-import { Fider } from "@fider/services"
+import { Fider, resolveHref, appPath } from "@fider/services"
 
 interface UsePostOverlayOptions {
   basePath: string
@@ -24,12 +24,12 @@ export function usePostOverlay({ basePath, onPostClosed }: UsePostOverlayOptions
     // Keep the scroll position on the list's history entry too, for the browser back button
     const overlayPage = Fider.session.page
     window.history.replaceState({ ...window.history.state, scrollY: window.scrollY, overlayPage }, "")
-    window.history.pushState({ selectedPostId: postNumber, overlayPage }, "", `/posts/${postNumber}/${slug}`)
+    window.history.pushState({ selectedPostId: postNumber, overlayPage }, "", resolveHref(`/posts/${postNumber}/${slug}`))
     setSelectedPostId(postNumber)
   }, [])
 
   const handleCloseOverlay = useCallback(() => {
-    window.history.pushState({ scrollY: listScrollY.current, overlayPage: Fider.session.page }, "", `${basePath}${listSearch.current}`)
+    window.history.pushState({ scrollY: listScrollY.current, overlayPage: Fider.session.page }, "", resolveHref(`${basePath}${listSearch.current}`))
     setSelectedPostId(null)
   }, [basePath])
 
@@ -59,7 +59,7 @@ export function usePostOverlay({ basePath, onPostClosed }: UsePostOverlayOptions
       if (e.state?.overlayPage !== Fider.session.page) {
         return
       }
-      const path = window.location.pathname
+      const path = appPath(window.location.pathname)
       if (path === basePath || path === basePath.replace(/\/$/, "")) {
         if (typeof e.state?.scrollY === "number") {
           listScrollY.current = e.state.scrollY

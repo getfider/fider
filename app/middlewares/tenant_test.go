@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/getfider/fider/app"
@@ -13,6 +14,7 @@ import (
 	"github.com/getfider/fider/app/models/query"
 	. "github.com/getfider/fider/app/pkg/assert"
 	"github.com/getfider/fider/app/pkg/bus"
+	"github.com/getfider/fider/app/pkg/env"
 	"github.com/getfider/fider/app/pkg/mock"
 	"github.com/getfider/fider/app/pkg/web"
 )
@@ -290,6 +292,42 @@ func TestCheckTenantPrivacy_Private_Unauthenticated(t *testing.T) {
 
 	Expect(status).Equals(http.StatusTemporaryRedirect)
 	Expect(response.Header().Get("Location")).Equals("/signin")
+}
+
+// The redirect is an app route: the proxy strips the sub-path, and the sign in page adds it back.
+func TestCheckTenantPrivacy_Private_ReturnPath(t *testing.T) {
+	RegisterT(t)
+
+	prevMode, prevBaseURL := env.Config.HostMode, env.Config.BaseURL
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.BaseURL = prevMode, prevBaseURL
+	})
+
+	for _, base := range []string{"", "/feedback"} {
+		for target, redirect := range map[string]string{
+			"/":                                  "",
+			"/?view=recent":                      "/?view=recent",
+			"/posts/1":                           "/posts/1",
+			"/posts/1?a=x%26y&u=http://b/../c..": "/posts/1?a=x%26y&u=http://b/../c..",
+		} {
+			server := mock.NewSingleTenantServer()
+			env.Config.BaseURL = "http://demo.test.fider.io" + base
+			mock.DemoTenant.IsPrivate = true
+			server.Use(middlewares.CheckTenantPrivacy())
+			status, response := server.OnTenant(mock.DemoTenant).
+				WithURL("http://demo.test.fider.io" + target).
+				Execute(func(c *web.Context) error {
+					return c.NoContent(http.StatusOK)
+				})
+
+			expected := base + "/signin"
+			if redirect != "" {
+				expected += "?redirect=" + url.QueryEscape(redirect)
+			}
+			Expect(status).Equals(http.StatusTemporaryRedirect)
+			Expect(response.Header().Get("Location")).Equals(expected)
+		}
+	}
 }
 
 func TestCheckTenantPrivacy_Private_Authenticated(t *testing.T) {

@@ -195,11 +195,11 @@ func Reload() {
 		}
 
 		mustBeSet("BASE_URL")
-
-		_, err := url.Parse(Config.BaseURL)
+		baseURL, err := normalizeBaseURL(Config.BaseURL)
 		if err != nil {
-			panic(errors.Wrap(err, "'%s' is not a valid URL", Config.BaseURL))
+			panic(err)
 		}
+		Config.BaseURL = baseURL
 	}
 
 	// Email Type can be inferred if absense
@@ -232,6 +232,26 @@ func Reload() {
 	case "fs":
 		mustBeSet("BLOB_STORAGE_FS_PATH")
 	}
+}
+
+// normalizeBaseURL returns BASE_URL without a trailing slash, repeated slashes or dot segments
+// in its path. Server and browser both derive the sub-path from the result, so anything they
+// could read differently is either cleaned or rejected here, once.
+func normalizeBaseURL(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", errors.Wrap(err, "'%s' is not a valid URL", rawURL)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("BASE_URL '%s' must start with http:// or https://, e.g: https://feedback.mysite.com", rawURL)
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("BASE_URL '%s' must not have a query string or fragment", rawURL)
+	}
+	if u.EscapedPath() != u.Path {
+		return "", fmt.Errorf("the path of BASE_URL '%s' must not have characters that need URL encoding", rawURL)
+	}
+	return u.Scheme + "://" + u.Host + strings.TrimSuffix(path.Clean("/"+u.Path), "/"), nil
 }
 
 // publicJWTSecrets are example values published in the docs or this repository.

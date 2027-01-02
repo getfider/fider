@@ -2,6 +2,7 @@ import Image from "@tiptap/extension-image"
 import Paragraph from "@tiptap/extension-paragraph"
 import { JSONContent, mergeAttributes } from "@tiptap/core"
 import { fiderImageBkey, fiderImageMarkdown } from "@fider/services/markdownSyntax"
+import { resolveHref } from "@fider/services/navigator"
 
 export interface CustomImageOptions {
   HTMLAttributes?: Record<string, any>
@@ -88,7 +89,7 @@ export const CustomImage = Image.extend<CustomImageOptions>({
     if (pendingSrc) {
       src = pendingSrc
     } else if (bkey && !node.attrs.bkey) {
-      src = `/static/images/${bkey}`
+      src = resolveHref(`/static/images/${bkey}`)
     }
     return ["img", mergeAttributes(this.options.HTMLAttributes || {}, HTMLAttributes, { src })]
   },
@@ -107,7 +108,7 @@ export const CustomImage = Image.extend<CustomImageOptions>({
     if (bkey) {
       return {
         type: "customImage",
-        attrs: { src: `/static/images/${bkey}`, alt: "", id: bkey, bkey },
+        attrs: { src: resolveHref(`/static/images/${bkey}`), alt: "", id: bkey, bkey },
       }
     }
     return {

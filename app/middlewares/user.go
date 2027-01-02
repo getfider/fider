@@ -83,9 +83,9 @@ func User() web.MiddlewareFunc {
 						redirectTarget != "/" &&
 						!strings.HasPrefix(redirectTarget, "/signin") &&
 						!strings.HasPrefix(redirectTarget, "/signout") {
-						return c.Redirect("/signin?redirect=" + url.QueryEscape(redirectTarget))
+						return c.RedirectTo("/signin?redirect=" + url.QueryEscape(redirectTarget))
 					}
-					return c.Redirect("/signin")
+					return c.RedirectTo("/signin")
 				}
 			} else if c.Request.IsAPI() {
 				if apiKey, ok := web.ParseBearerToken(c.Request.GetHeader("Authorization")); ok {

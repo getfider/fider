@@ -74,7 +74,8 @@ module.exports = {
     rules: [
       {
         test: /\.(css|scss)$/,
-        use: [MiniCssExtractPlugin.loader, "css-loader", "sass-loader"],
+        // Relative to the CSS file in /assets/css/, so fonts load from wherever Fider is hosted (sub-path or CDN)
+        use: [{ loader: MiniCssExtractPlugin.loader, options: { publicPath: "../" } }, "css-loader", "sass-loader"],
       },
       {
         test: /\.(ts|tsx)$/,

@@ -86,7 +86,7 @@ func TestReadNotificationHandler(t *testing.T) {
 		Execute(handlers.ReadNotification())
 
 	Expect(code).Equals(http.StatusTemporaryRedirect)
-	Expect(resp.Header().Get("Location")).Equals("http://example.com/def")
+	Expect(resp.Header().Get("Location")).Equals("/def")
 	Expect(not1.Read).IsFalse()
 	Expect(not2.Read).IsTrue()
 }

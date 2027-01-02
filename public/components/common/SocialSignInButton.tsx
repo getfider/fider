@@ -1,5 +1,6 @@
 import React from "react"
 import { OAuthProviderLogo } from "@fider/components"
+import { resolveHref } from "@fider/services"
 import { Trans } from "@lingui/react/macro"
 
 interface SocialSignInButtonProps {
@@ -17,7 +18,7 @@ interface SocialSignInButtonProps {
 
 export const SocialSignInButton = (props: SocialSignInButtonProps) => {
   const redirectTo = props.redirectTo || window.location.href
-  const href = props.option.url ? `${props.option.url}?redirect=${encodeURIComponent(redirectTo)}` : ""
+  const href = props.option.url ? `${resolveHref(props.option.url)}?redirect=${encodeURIComponent(redirectTo)}` : ""
 
   const handleClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
     // If there is an onClick then let that run and check it finishes OK before doing the oauth.

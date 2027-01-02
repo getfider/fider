@@ -6,7 +6,7 @@ import IconX from "@fider/assets/images/heroicons-x.svg"
 import IconDotsHorizontal from "@fider/assets/images/heroicons-dots-horizontal.svg"
 import IconCheck from "@fider/assets/images/heroicons-check.svg"
 import HeroIconFilter from "@fider/assets/images/heroicons-filter.svg"
-import { actions, Fider, Result } from "@fider/services"
+import { actions, Fider, resolveHref, Result } from "@fider/services"
 import { AdminPageContainer } from "../components/AdminBasePage"
 import { HStack, VStack } from "@fider/components/layout"
 
@@ -109,7 +109,7 @@ export default function ManageMembersPage(props: ManageMembersPageProps) {
       params.append("page", page.toString())
       params.append("limit", pageSize.toString())
 
-      const response = await fetch(`/api/v1/users?${params.toString()}`)
+      const response = await fetch(resolveHref(`/api/v1/users?${params.toString()}`))
       if (response.ok) {
         const data = await response.json()
         setUsers(data.users)

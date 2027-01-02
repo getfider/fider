@@ -51,7 +51,7 @@ func VerifyChangeEmailKey() web.HandlerFunc {
 		}
 
 		if result.UserID != c.User().ID {
-			return c.Redirect(c.BaseURL())
+			return c.RedirectTo("/")
 		}
 
 		changeEmail := &cmd.ChangeUserEmail{
@@ -79,7 +79,7 @@ func VerifyChangeEmailKey() web.HandlerFunc {
 			c.Enqueue(tasks.UserListUpdateUser(c.User().ID, "", result.Email))
 		}
 
-		return c.Redirect(c.BaseURL() + "/settings")
+		return c.RedirectTo("/settings")
 	}
 }
 

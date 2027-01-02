@@ -141,7 +141,7 @@ func SignUp() web.HandlerFunc {
 			}
 
 			if firstTenant.Result != nil {
-				return c.Redirect("/")
+				return c.RedirectTo("/")
 			}
 		} else {
 			baseURL := web.OAuthBaseURL(c)
@@ -198,7 +198,7 @@ func VerifySignUpKey() web.HandlerFunc {
 			c.Enqueue(tasks.UserListCreateCompany(*c.Tenant(), *user))
 		}
 
-		return c.Redirect(c.BaseURL())
+		return c.RedirectTo("/")
 	}
 }
 

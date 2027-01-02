@@ -2,6 +2,7 @@ import { Marked, RendererObject } from "marked"
 import DOMPurify from "dompurify"
 import { fiderAllowedSchemes } from "@fider/hooks"
 import { fiderImageBkey, MENTION_GLOBAL } from "./markdownSyntax"
+import { resolveHref } from "./navigator"
 
 if (DOMPurify.isSupported) {
   DOMPurify.setConfig({
@@ -56,7 +57,7 @@ const fullRenderer: RendererObject = {
     // (safe characters, no "..") so it can go into the attributes as-is.
     const bkey = fiderImageBkey(href)
     if (bkey) {
-      return `<img src="/static/images/${bkey}" alt="${escapeText(text || "")}" class="fider-inline-image" data-bkey="${bkey}" />`
+      return `<img src="${resolveHref(`/static/images/${bkey}`)}" alt="${escapeText(text || "")}" class="fider-inline-image" data-bkey="${bkey}" />`
     }
     return false // fall back to marked's default image renderer
   },
