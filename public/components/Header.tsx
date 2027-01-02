@@ -60,7 +60,7 @@ export const Header = (props: HeaderProps) => {
             {fider.session.isAuthenticated && (
               <HStack spacing={2} className="c-header__actions">
                 {fider.session.tenant.isFeedEnabled && (
-                  <button title={atomFeedTitle} className="c-themeswitcher" onClick={showRSSModal}>
+                  <button aria-label={atomFeedTitle} title={atomFeedTitle} className="c-themeswitcher" onClick={showRSSModal}>
                     <Icon sprite={IconRss} className="h-6 text-gray-500" />
                   </button>
                 )}
@@ -72,7 +72,7 @@ export const Header = (props: HeaderProps) => {
             {!fider.session.isAuthenticated && (
               <HStack spacing={2} className="c-header__actions">
                 {fider.session.tenant.isFeedEnabled && (
-                  <button title={atomFeedTitle} className="c-themeswitcher" onClick={showRSSModal}>
+                  <button aria-label={atomFeedTitle} title={atomFeedTitle} className="c-themeswitcher" onClick={showRSSModal}>
                     <Icon sprite={IconRss} className="h-6 text-gray-500" />
                   </button>
                 )}

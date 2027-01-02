@@ -298,4 +298,9 @@ describe("truncateHTML", () => {
   test("counts an entity as one character", () => {
     expect(markdown.truncateHTML("a &amp; b and more", 3)).toEqual("a &amp;...")
   })
+
+  test("never splits an emoji", () => {
+    expect(markdown.truncateHTML("a😀b", 2)).toEqual("a😀...")
+    expect(markdown.truncateHTML("a😀b", 1)).toEqual("a...")
+  })
 })

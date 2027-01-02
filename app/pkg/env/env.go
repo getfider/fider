@@ -110,6 +110,12 @@ type config struct {
 			ClientID string `env:"OAUTH_GITHUB_CLIENTID"`
 			Secret   string `env:"OAUTH_GITHUB_SECRET"`
 		}
+		Custom struct {
+			ClientID   string `env:"OAUTH_CUSTOM_CLIENTID"`
+			Secret     string `env:"OAUTH_CUSTOM_SECRET"`
+			TokenURL   string `env:"OAUTH_CUSTOM_TOKENURL"`
+			ProfileURL string `env:"OAUTH_CUSTOM_PROFILEURL"`
+		}
 	}
 	Email struct {
 		Type      string `env:"EMAIL"` // possible values: smtp, mailgun, awsses
@@ -256,6 +262,29 @@ func mustBeSet(name string) {
 // IsSingleHostMode returns true if host mode is set to single tenant
 func IsSingleHostMode() bool {
 	return Config.HostMode == "single"
+}
+
+// HasCustomOAuthSecret returns true if the custom OAuth client secret and token URL are set in the environment for a single host instance
+func HasCustomOAuthSecret() bool {
+	custom := Config.OAuth.Custom
+	return IsSingleHostMode() && custom.ClientID != "" && custom.Secret != "" && custom.TokenURL != ""
+}
+
+// CustomOAuthSecretApplies returns true if a custom provider with given client ID uses the client secret and token URL from the environment
+func CustomOAuthSecretApplies(clientID string) bool {
+	return HasCustomOAuthSecret() && clientID == Config.OAuth.Custom.ClientID
+}
+
+// CustomOAuthProfileURLApplies returns true if a custom provider with given client ID uses the profile URL from the environment
+func CustomOAuthProfileURLApplies(clientID string) bool {
+	return CustomOAuthSecretApplies(clientID) && Config.OAuth.Custom.ProfileURL != ""
+}
+
+// CustomOAuthClientIDNearMiss returns true if given client ID only differs from OAUTH_CUSTOM_CLIENTID by surrounding whitespace or letter case,
+// which is likely a typo that keeps the client secret and token URL from the environment from being used
+func CustomOAuthClientIDNearMiss(clientID string) bool {
+	envClientID := Config.OAuth.Custom.ClientID
+	return HasCustomOAuthSecret() && clientID != envClientID && strings.EqualFold(strings.TrimSpace(clientID), strings.TrimSpace(envClientID))
 }
 
 var hasLegal *bool

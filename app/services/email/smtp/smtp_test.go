@@ -2,6 +2,7 @@ package smtp_test
 
 import (
 	"context"
+	"errors"
 	gosmtp "net/smtp"
 	"regexp"
 	"testing"
@@ -41,6 +42,14 @@ func reset() {
 	smtp.Send = mockSend
 	requests = make([]request, 0)
 	bus.Init(smtp.Service{})
+}
+
+func sentTo() []string {
+	to := make([]string, 0)
+	for _, r := range requests {
+		to = append(to, r.to...)
+	}
+	return to
 }
 
 func TestSend_Success(t *testing.T) {
@@ -159,4 +168,75 @@ func TestBatch_Success(t *testing.T) {
 	Expect(string(requests[1].body)).ContainsSubstring("From: \"Fider Test\" <noreply@random.org>\r\nReply-To: noreply@random.org\r\nTo: \"Arya Stark\" <arya.start@got.com>\r\nSubject: Message to: Arya\r\nMIME-version: 1.0\r\nContent-Type: text/html; charset=\"UTF-8\"\r\nDate: ")
 	Expect(string(requests[1].body)).ContainsSubstring("Message-ID: ")
 	Expect(string(requests[1].body)).ContainsSubstring("Hello World Arya!")
+}
+
+func TestBatch_SkipEmptyAddress(t *testing.T) {
+	RegisterT(t)
+	reset()
+	email.SetAllowlist("")
+
+	bus.Publish(ctx, &cmd.SendMail{
+		From: dto.Recipient{Name: "Fider Test"},
+		To: []dto.Recipient{
+			{Name: "Jon Sow", Address: "jon.snow@got.com"},
+			{Name: "Hodor", Address: ""},
+			{Name: "Arya Stark", Address: "arya.stark@got.com"},
+		},
+		TemplateName: "echo_test",
+		Props: dto.Props{
+			"name": "Hello",
+		},
+	})
+
+	Expect(sentTo()).Equals([]string{"jon.snow@got.com", "arya.stark@got.com"})
+}
+
+func TestBatch_SkipBlockedAddress(t *testing.T) {
+	RegisterT(t)
+	reset()
+	email.SetAllowlist("")
+	email.SetBlocklist("^hodor@got.com$")
+	defer email.SetBlocklist("")
+
+	bus.Publish(ctx, &cmd.SendMail{
+		From: dto.Recipient{Name: "Fider Test"},
+		To: []dto.Recipient{
+			{Name: "Jon Sow", Address: "jon.snow@got.com"},
+			{Name: "Hodor", Address: "hodor@got.com"},
+			{Name: "Arya Stark", Address: "arya.stark@got.com"},
+		},
+		TemplateName: "echo_test",
+		Props: dto.Props{
+			"name": "Hello",
+		},
+	})
+
+	Expect(sentTo()).Equals([]string{"jon.snow@got.com", "arya.stark@got.com"})
+}
+
+func TestBatch_FailedSendDoesNotStopBatch(t *testing.T) {
+	RegisterT(t)
+	reset()
+	email.SetAllowlist("")
+	smtp.Send = func(localname, servername string, enableStartTLS, enableImplicitTLS bool, auth gosmtp.Auth, from string, to []string, body []byte) error {
+		if to[0] == "hodor@got.com" {
+			return errors.New("550 mailbox unavailable")
+		}
+		return mockSend(localname, servername, enableStartTLS, enableImplicitTLS, auth, from, to, body)
+	}
+
+	bus.Publish(ctx, &cmd.SendMail{
+		From: dto.Recipient{Name: "Fider Test"},
+		To: []dto.Recipient{
+			{Name: "Jon Sow", Address: "jon.snow@got.com"},
+			{Name: "Hodor", Address: "hodor@got.com"},
+			{Name: "Arya Stark", Address: "arya.stark@got.com"},
+		},
+		TemplateName: "echo_test",
+		Props: dto.Props{
+			"name": "Hello",
+		},
+	})
+
+	Expect(sentTo()).Equals([]string{"jon.snow@got.com", "arya.stark@got.com"})
 }

@@ -1,4 +1,5 @@
 import React from "react"
+import { createRoot } from "react-dom/client"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { Fider, FiderContext } from "@fider/services"
 import CommentEditor from "./CommentEditor"
@@ -89,5 +90,49 @@ describe("<CommentEditor /> toolbar state", () => {
 
     fireEvent.click(screen.getByTitle(title))
     await waitFor(() => expect(screen.getByTitle(title).className).not.toContain("is-active"))
+  })
+})
+
+describe("<CommentEditor /> on a page that has just loaded", () => {
+  const testEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+
+  // Keeps React busy, as the rest of a page does, so that it pauses before mounting the page
+  const SlowSibling = () => {
+    const end = performance.now() + 10
+    while (performance.now() < end);
+    return null
+  }
+
+  // render() mounts everything in one go, but the app's pages are lazy: React renders them in steps, and tiptap
+  // destroys the editor if it isn't mounted a moment after its first render (and then creates another one).
+  test("shows a restored draft and opens the link modal on Ctrl+K", async () => {
+    testEnv.IS_REACT_ACT_ENVIRONMENT = false
+    const HomePage = () => (
+      <>
+        <CommentEditor field="description" disabled={false} initialValue="My draft" />
+        <SlowSibling />
+        <SlowSibling />
+      </>
+    )
+    const Page = React.lazy(async () => ({ default: HomePage }))
+    const container = document.body.appendChild(document.createElement("div"))
+    const root = createRoot(container)
+    try {
+      root.render(
+        <FiderContext.Provider value={fider}>
+          <React.Suspense fallback="Loading">
+            <Page />
+          </React.Suspense>
+        </FiderContext.Provider>
+      )
+      await waitFor(() => expect(container.querySelector(".ProseMirror")?.textContent).toEqual("My draft"))
+
+      fireEvent.keyDown(container.querySelector(".ProseMirror") as HTMLElement, { key: "k", ctrlKey: true })
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull())
+    } finally {
+      root.unmount()
+      container.remove()
+      testEnv.IS_REACT_ACT_ENVIRONMENT = true
+    }
   })
 })

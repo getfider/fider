@@ -121,8 +121,10 @@ func LogError() web.HandlerFunc {
 		if err != nil {
 			return c.Failure(err)
 		}
-		log.Warnf(c, action.Message, dto.Props{
-			"Data": action.Data,
+		// The message comes from the client, so it is a value and never the format string
+		log.Warnf(c, "@{Message}", dto.Props{
+			"Message": action.Message,
+			"Data":    action.Data,
 		})
 		return c.Ok(web.Map{})
 	}

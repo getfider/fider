@@ -11,23 +11,18 @@ import (
 
 var placeholderFinder = regexp.MustCompile("@{.*?}")
 
-// Parse is used to merge props into format and return a text message
+// Parse is used to merge props into format and return a text message.
+// It is a single pass: placeholders inside inserted values are never expanded, so a value
+// containing "@{...}" can't make it loop or grow forever.
 func Parse(format string, props dto.Props, colorize bool) string {
 	if len(props) == 0 {
 		return format
 	}
 
-	for {
-		indexes := placeholderFinder.FindSubmatchIndex([]byte(format))
-		if len(indexes) == 0 {
-			return format
-		}
-
-		ph := format[indexes[0]:indexes[1]]
+	return placeholderFinder.ReplaceAllStringFunc(format, func(ph string) string {
 		phContent := ph[2 : len(ph)-1]
-		phSeparatorIdx := strings.Index(phContent, ":")
 		value := props[phContent]
-		if phSeparatorIdx >= 0 {
+		if phSeparatorIdx := strings.Index(phContent, ":"); phSeparatorIdx >= 0 {
 			phName := phContent[:phSeparatorIdx]
 			phColor := phContent[phSeparatorIdx+1:]
 			value = props[phName]
@@ -35,6 +30,6 @@ func Parse(format string, props dto.Props, colorize bool) string {
 				value = color.FromName(phColor, value)
 			}
 		}
-		format = fmt.Sprintf("%s%v%s", format[:indexes[0]], value, format[indexes[1]:])
-	}
+		return fmt.Sprintf("%v", value)
+	})
 }

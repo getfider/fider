@@ -210,6 +210,8 @@ func GetOAuthConfig() web.HandlerFunc {
 			return c.Failure(err)
 		}
 
+		getConfig.Result.ClientSecretFromEnv = env.CustomOAuthSecretApplies(getConfig.Result.ClientID)
+		getConfig.Result.ProfileURLFromEnv = env.CustomOAuthProfileURLApplies(getConfig.Result.ClientID)
 		return c.Ok(getConfig.Result)
 	}
 }

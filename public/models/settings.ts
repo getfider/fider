@@ -39,6 +39,8 @@ export interface OAuthConfig {
   status: number
   clientID: string
   clientSecret: string
+  clientSecretFromEnv?: boolean
+  profileURLFromEnv?: boolean
   authorizeURL: string
   tokenURL: string
   profileURL: string

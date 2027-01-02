@@ -142,12 +142,6 @@ func ChangeUserRole() web.HandlerFunc {
 			return c.HandleValidation(result)
 		}
 
-		if isOwner, err := isProtectedOwner(c, action.UserID); err != nil {
-			return c.Failure(err)
-		} else if isOwner {
-			return c.Forbidden()
-		}
-
 		changeRole := &cmd.ChangeUserRole{
 			UserID: action.UserID,
 			Role:   action.Role,

@@ -14,6 +14,7 @@ import (
 	"github.com/getfider/fider/app/models/query"
 	"github.com/getfider/fider/app/pkg/bus"
 	"github.com/getfider/fider/app/pkg/dbx"
+	"github.com/getfider/fider/app/pkg/env"
 	"github.com/getfider/fider/app/pkg/errors"
 	"github.com/getfider/fider/app/pkg/log"
 	"github.com/getfider/fider/app/pkg/rand"
@@ -38,8 +39,33 @@ func countUsers(ctx context.Context, q *query.CountUsers) error {
 	})
 }
 
+// ensureNotOwner refuses to let another user block or change the role of the account owner.
+// Ownership is computed as the lowest-id active administrator, so demoting or blocking the owner
+// would make another administrator the owner, with owner-only actions like deleting the site.
+// Every role change and block goes through here, whichever handler dispatched it. Requests with
+// no user (background jobs, support tools) are not restricted.
+func ensureNotOwner(ctx context.Context, tenant *entity.Tenant, user *entity.User, userID int) error {
+	if env.IsSingleHostMode() || user == nil || user.ID == userID {
+		return nil
+	}
+	owner := &query.GetTenantOwner{TenantID: tenant.ID}
+	if err := bus.Dispatch(ctx, owner); err != nil {
+		if errors.Cause(err) == app.ErrNotFound {
+			return nil
+		}
+		return err
+	}
+	if owner.Result.ID == userID {
+		return app.ErrForbidden
+	}
+	return nil
+}
+
 func blockUser(ctx context.Context, c *cmd.BlockUser) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
+		if err := ensureNotOwner(ctx, tenant, user, c.UserID); err != nil {
+			return err
+		}
 		if _, err := trx.Execute(
 			"UPDATE users SET status = $3, security_stamp = $4 WHERE id = $1 AND tenant_id = $2",
 			c.UserID, tenant.ID, enum.UserBlocked, generateSecurityStamp(),
@@ -208,6 +234,9 @@ func userSubscribedTo(ctx context.Context, q *query.UserSubscribedTo) error {
 
 func changeUserRole(ctx context.Context, c *cmd.ChangeUserRole) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
+		if err := ensureNotOwner(ctx, tenant, user, c.UserID); err != nil {
+			return err
+		}
 		cmd := "UPDATE users SET role = $3, security_stamp = $4 WHERE id = $1 AND tenant_id = $2"
 		_, err := trx.Execute(cmd, c.UserID, tenant.ID, c.Role, generateSecurityStamp())
 		if err != nil {

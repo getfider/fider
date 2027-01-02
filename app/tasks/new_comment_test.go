@@ -2,7 +2,9 @@ package tasks_test
 
 import (
 	"context"
+	"errors"
 	"html/template"
+	gosmtp "net/smtp"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/getfider/fider/app/pkg/mock"
 	"github.com/getfider/fider/app/services/email"
 	"github.com/getfider/fider/app/services/email/emailmock"
+	"github.com/getfider/fider/app/services/email/smtp"
 	"github.com/getfider/fider/app/tasks"
 )
 
@@ -469,4 +472,65 @@ func TestNotifyAboutNewCommentTask_EscapesAuthorNameAndTitleInEmail(t *testing.T
 	Expect(message.Body).ContainsSubstring("<strong>&lt;a href=//example.com&gt;&lt;h1&gt;View new Update&lt;/a&gt;</strong> left a comment on <strong>Tom &amp; Jerry &lt;3 &lt;b&gt;bold&lt;/b&gt; (<a href='http://domain.com/posts/1/tom-jerry-3-bold'>#1</a>)</strong>.")
 	Expect(strings.Contains(message.Body, "<h1>")).IsFalse()
 	Expect(strings.Contains(message.Body, "<b>")).IsFalse()
+}
+
+func TestNotifyAboutNewCommentTask_EmailSendFailureKeepsWebNotifications(t *testing.T) {
+	RegisterT(t)
+	bus.Init(smtp.Service{})
+
+	send := smtp.Send
+	defer func() { smtp.Send = send }()
+	sendAttempts := make([][]string, 0)
+	smtp.Send = func(localName, serverAddress string, enableStartTLS, enableImplicitTLS bool, a gosmtp.Auth, from string, to []string, msg []byte) error {
+		sendAttempts = append(sendAttempts, to)
+		return errors.New("421 service not available")
+	}
+
+	sendErrors := make([]*cmd.LogError, 0)
+	bus.AddListener(func(ctx context.Context, c *cmd.LogError) {
+		sendErrors = append(sendErrors, c)
+	})
+
+	var addNewNotification *cmd.AddNewNotification
+	bus.AddHandler(func(ctx context.Context, c *cmd.AddNewNotification) error {
+		addNewNotification = c
+		return nil
+	})
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetActiveSubscribers) error {
+		q.Result = []*entity.User{mock.JonSnow}
+		return nil
+	})
+
+	var triggerWebhooks *cmd.TriggerWebhooks
+	bus.AddHandler(func(ctx context.Context, c *cmd.TriggerWebhooks) error {
+		triggerWebhooks = c
+		return nil
+	})
+
+	worker := mock.NewWorker()
+	post := &entity.Post{
+		ID:         1,
+		Number:     1,
+		Title:      "Add support for TypeScript",
+		Slug:       "add-support-for-typescript",
+		User:       mock.JonSnow,
+		IsApproved: true,
+	}
+	task := tasks.NotifyAboutNewComment(&entity.Comment{Content: "I agree", User: mock.AryaStark, IsApproved: true}, post)
+
+	err := worker.
+		OnTenant(mock.DemoTenant).
+		AsUser(mock.AryaStark).
+		WithBaseURL("http://domain.com").
+		Execute(task)
+
+	Expect(err).IsNil()
+	Expect(sendAttempts).Equals([][]string{{"jon.snow@got.com"}})
+	Expect(sendErrors).HasLen(1)
+	Expect(sendErrors[0].Props["Address"]).Equals("jon.snow@got.com")
+	Expect(sendErrors[0].Props["Error"]).Equals("421 service not available")
+	Expect(addNewNotification).IsNotNil()
+	Expect(addNewNotification.User).Equals(mock.JonSnow)
+	Expect(triggerWebhooks).IsNotNil()
 }

@@ -50,6 +50,7 @@ func TestReactRenderer_RenderEmptyHomeHTML(t *testing.T) {
 			"posts":          make([]web.Map, 0),
 			"tags":           make([]web.Map, 0),
 			"countPerStatus": web.Map{},
+			"totalPosts":     0,
 		},
 	})
 	Expect(html).ContainsSubstring(`<div class="c-dev-banner">DEV</div>`)
@@ -90,6 +91,7 @@ func TestReactRenderer_RenderWithMaliciousURL(t *testing.T) {
 			"posts":          make([]web.Map, 0),
 			"tags":           make([]web.Map, 0),
 			"countPerStatus": web.Map{},
+			"totalPosts":     0,
 		},
 	})
 	Expect(err).IsNil()
@@ -115,6 +117,7 @@ func TestReactRenderer_RenderEmptyHomeHTML_Portuguese(t *testing.T) {
 			"posts":          make([]web.Map, 0),
 			"tags":           make([]web.Map, 0),
 			"countPerStatus": web.Map{},
+			"totalPosts":     0,
 		},
 	})
 	Expect(html).ContainsSubstring(`<div class="c-dev-banner">DEV</div>`)
@@ -155,6 +158,7 @@ func renderHomeWithVotes(t *testing.T, locale string) string {
 			"posts":          posts,
 			"tags":           make([]web.Map, 0),
 			"countPerStatus": web.Map{"open": len(posts)},
+			"totalPosts":     len(posts),
 		},
 	})
 	Expect(err).IsNil()
@@ -199,6 +203,7 @@ func TestReactRenderer_UnknownLocaleFallsBackToEnglish(t *testing.T) {
 			"posts":          make([]web.Map, 0),
 			"tags":           make([]web.Map, 0),
 			"countPerStatus": web.Map{},
+			"totalPosts":     0,
 		},
 	})
 	Expect(err).IsNil()
