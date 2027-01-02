@@ -39,8 +39,9 @@ type UpdateTenantSettings struct {
 }
 
 type UpdateTenantAdvancedSettings struct {
-	CustomCSS      string
-	AllowedSchemes string
+	CustomCSS        string
+	AllowedSchemes   string
+	SearchNoiseWords string
 }
 
 type ActivateTenant struct {

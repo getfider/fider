@@ -101,6 +101,12 @@ func runMigration(ctx context.Context, version int, path, fileName string) error
 		return err
 	}
 
+	// Sites can change this list on the admin page now. A migration copies the old value to the sites one time.
+	_, err = trx.tx.Exec("SELECT set_config('fider.search_noise_words', $1, true)", os.Getenv("SEARCH_NOISE_WORDS"))
+	if err != nil {
+		return err
+	}
+
 	_, err = trx.tx.Exec(string(content))
 	if err != nil {
 		return err

@@ -7,11 +7,13 @@ import { AdminBasePage } from "../components/AdminBasePage"
 interface AdvancedSettingsPageProps {
   customCSS: string
   allowedSchemes: string
+  searchNoiseWords: string
 }
 
 interface AdvancedSettingsPageState {
   customCSS: string
   allowedSchemes: string
+  searchNoiseWords: string
   error?: Failure
 }
 
@@ -27,6 +29,7 @@ export default class AdvancedSettingsPage extends AdminBasePage<AdvancedSettings
     this.state = {
       customCSS: this.props.customCSS,
       allowedSchemes: this.props.allowedSchemes,
+      searchNoiseWords: this.props.searchNoiseWords,
     }
   }
 
@@ -38,8 +41,12 @@ export default class AdvancedSettingsPage extends AdminBasePage<AdvancedSettings
     this.setState({ allowedSchemes })
   }
 
+  private setSearchNoiseWords = (searchNoiseWords: string): void => {
+    this.setState({ searchNoiseWords })
+  }
+
   private handleSave = async (): Promise<void> => {
-    const result = await actions.updateTenantAdvancedSettings(this.state.customCSS, this.state.allowedSchemes)
+    const result = await actions.updateTenantAdvancedSettings(this.state.customCSS, this.state.allowedSchemes, this.state.searchNoiseWords)
     if (result.ok) {
       navigator.reload()
     } else {
@@ -96,6 +103,23 @@ export default class AdvancedSettingsPage extends AdminBasePage<AdvancedSettings
             </p>
           </TextArea>
         )}
+
+        <TextArea
+          field="searchNoiseWords"
+          label="Filler Words for Similar Posts"
+          disabled={!Fider.session.user.isAdministrator}
+          minRows={3}
+          value={this.state.searchNoiseWords}
+          onChange={this.setSearchNoiseWords}
+        >
+          <p className="text-muted">
+            While someone writes a new post, Fider shows similar posts and ignores these words. Add words that many titles on your site contain, in the language
+            of your users.
+          </p>
+          <p className="text-muted">
+            Separate the words with commas, spaces or new lines. Leave empty to ignore no words. The normal search still finds these words.
+          </p>
+        </TextArea>
 
         {Fider.session.user.isAdministrator && (
           <div className="field">

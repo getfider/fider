@@ -221,9 +221,12 @@ func TestTenantStorage_AdvancedSettings(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
 
+	Expect(demoTenant.SearchNoiseWords).ContainsSubstring("add, support, for")
+
 	err := bus.Dispatch(demoTenantCtx, &cmd.UpdateTenantAdvancedSettings{
-		CustomCSS:      ".primary { color: red; }",
-		AllowedSchemes: "^monero:[48]\n^bitcoin:(1|3|bc1)",
+		CustomCSS:        ".primary { color: red; }",
+		AllowedSchemes:   "^monero:[48]\n^bitcoin:(1|3|bc1)",
+		SearchNoiseWords: "bitte, modul",
 	})
 	Expect(err).IsNil()
 
@@ -232,6 +235,7 @@ func TestTenantStorage_AdvancedSettings(t *testing.T) {
 	Expect(err).IsNil()
 	Expect(getByDomain.Result.CustomCSS).Equals(".primary { color: red; }")
 	Expect(getByDomain.Result.AllowedSchemes).Equals("^monero:[48]\n^bitcoin:(1|3|bc1)")
+	Expect(getByDomain.Result.SearchNoiseWords).Equals("bitte, modul")
 }
 
 func TestTenantStorage_SaveFindSet_VerificationKey(t *testing.T) {

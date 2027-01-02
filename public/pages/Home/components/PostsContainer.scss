@@ -53,6 +53,19 @@
     display: flex;
     flex-direction: column;
     gap: spacing(4);
+    transition: opacity 0.2s ease-in-out;
+
+    &--searching {
+      opacity: 0.5;
+    }
+  }
+
+  &__skeleton {
+    animation: posts-skeleton-pulse 1.5s ease-in-out infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
 
   &__post-link {
@@ -115,5 +128,11 @@
     &:last-child {
       border-bottom: none;
     }
+  }
+}
+
+@keyframes posts-skeleton-pulse {
+  50% {
+    opacity: 0.6;
   }
 }

@@ -14,66 +14,34 @@ interface SimilarPostsProps {
 }
 
 export const SimilarPosts: React.FC<SimilarPostsProps> = (props) => {
-  const [title, setTitle] = useState(props.title)
   const [posts, setPosts] = useState<Post[]>([])
-  const [loading, setLoading] = useState(true)
   const [isVisible, setIsVisible] = useState(false)
-  const timerRef = useRef<number>()
+  const isFirstTitle = useRef(true)
 
   useEffect(() => {
-    loadSimilarPosts()
+    const delay = isFirstTitle.current ? 0 : 1000
+    isFirstTitle.current = false
+
+    if (props.title.length < 2) {
+      setIsVisible(false)
+      return
+    }
+
+    let isLatest = true
+    const timer = window.setTimeout(() => {
+      actions.findSimilarPosts(props.title).then((response) => {
+        if (response.ok && isLatest) {
+          setIsVisible(response.data.length > 0)
+          setPosts(response.data)
+        }
+      })
+    }, delay)
 
     return () => {
-      window.clearTimeout(timerRef.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (props.title !== title) {
-      setTitle(props.title)
-      setLoading(true)
+      isLatest = false
+      window.clearTimeout(timer)
     }
   }, [props.title])
-
-  useEffect(() => {
-    window.clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(loadSimilarPosts, title.length > 0 ? 1000 : 100)
-
-    return () => {
-      window.clearTimeout(timerRef.current)
-    }
-  }, [title])
-
-  const preprocessSearchQuery = (query: string) => {
-    const noiseWords = ["add", "support", "for", "implement", "create", "make", "allow", "enable", "provide"]
-    return query
-      .split(" ")
-      .filter((x) => !noiseWords.includes(x))
-      .join(" ")
-  }
-
-  const loadSimilarPosts = () => {
-    if (loading) {
-      if (title.length < 2) {
-        setLoading(false)
-        setIsVisible(false)
-      } else {
-        const query = preprocessSearchQuery(title)
-        if (query.length < 2) {
-          setLoading(false)
-          setIsVisible(false)
-          return
-        }
-        actions.findSimilarPosts(query).then((x) => {
-          if (x.ok) {
-            setLoading(false)
-            setIsVisible(x.data.length > 0)
-            setPosts(x.data)
-          }
-        })
-      }
-    }
-  }
 
   const title_text = i18n._({ id: "home.similar.title", message: "We have similar posts, is your idea already on the list?" })
 
