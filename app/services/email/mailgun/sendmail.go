@@ -115,7 +115,20 @@ func sendMail(ctx context.Context, c *cmd.SendMail) {
 	}
 	err := bus.Dispatch(ctx, req)
 	if err != nil {
-		panic(errors.Wrap(err, "failed to send email with template %s", c.TemplateName))
+		log.Errorf(ctx, "Failed to send email to @{CountRecipients} recipients with template @{TemplateName}: @{Error}", dto.Props{
+			"CountRecipients": len(recipientVariables),
+			"TemplateName":    c.TemplateName,
+			"Error":           err.Error(),
+		})
+		return
+	}
+	if req.ResponseStatusCode < 200 || req.ResponseStatusCode >= 300 {
+		log.Errorf(ctx, "Failed to send email to @{CountRecipients} recipients with template @{TemplateName}: Mailgun responded with status @{StatusCode}", dto.Props{
+			"CountRecipients": len(recipientVariables),
+			"TemplateName":    c.TemplateName,
+			"StatusCode":      req.ResponseStatusCode,
+		})
+		return
 	}
 	log.Debugf(ctx, "Email sent with response code @{StatusCode}.", dto.Props{
 		"StatusCode": req.ResponseStatusCode,

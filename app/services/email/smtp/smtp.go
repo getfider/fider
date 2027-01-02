@@ -79,10 +79,9 @@ func sendMail(ctx context.Context, c *cmd.SendMail) {
 			continue
 		}
 
-		log.Debugf(ctx, "Sending email to @{Address} with template @{TemplateName} and params @{Props}.", dto.Props{
+		log.Debugf(ctx, "Sending email to @{Address} with template @{TemplateName}.", dto.Props{
 			"Address":      to.Address,
 			"TemplateName": c.TemplateName,
-			"Props":        to.Props,
 		})
 
 		message := email.RenderMessage(ctx, c.TemplateName, c.From.Address, c.Props.Merge(to.Props))
@@ -102,7 +101,14 @@ func sendMail(ctx context.Context, c *cmd.SendMail) {
 		auth := authenticate(smtpConfig.Username, smtpConfig.Password, smtpConfig.Host)
 		err = Send(localname, servername, smtpConfig.EnableStartTLS, smtpConfig.EnableImplicitTLS, auth, email.NoReply, []string{to.Address}, b.Bytes())
 		if err != nil {
-			panic(errors.Wrap(err, "failed to send email with template %s", c.TemplateName))
+			log.Errorf(ctx, "Failed to send email to @{Address} with template @{TemplateName} via @{Host}:@{Port}: @{Error}", dto.Props{
+				"Address":      to.Address,
+				"TemplateName": c.TemplateName,
+				"Host":         smtpConfig.Host,
+				"Port":         smtpConfig.Port,
+				"Error":        err.Error(),
+			})
+			continue
 		}
 		log.Debug(ctx, "Email sent.")
 	}
