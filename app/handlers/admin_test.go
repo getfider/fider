@@ -266,6 +266,39 @@ func TestManageMembersHandler(t *testing.T) {
 	Expect(code).Equals(http.StatusOK)
 }
 
+func TestGetOAuthConfigHandler_ProfileURLSecretFromEnv(t *testing.T) {
+	RegisterT(t)
+
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+	env.Config.HostMode = "single"
+	env.Config.OAuth.Custom.ClientID = "custom-client-id"
+	env.Config.OAuth.Custom.Secret = "env-secret"
+	env.Config.OAuth.Custom.TokenURL = "https://provider/oauth/token"
+
+	bus.AddHandler(func(ctx context.Context, q *query.GetCustomOAuthConfigByProvider) error {
+		q.Result = &entity.OAuthConfig{Provider: q.Provider, ClientID: "custom-client-id", ProfileURL: "https://stored.example/profile"}
+		return nil
+	})
+
+	for envURL, fromEnv := range map[string]bool{"https://env.example/profile": true, "": false} {
+		env.Config.OAuth.Custom.ProfileURL = envURL
+
+		code, response := mock.NewSingleTenantServer().
+			OnTenant(mock.DemoTenant).
+			AsUser(mock.JonSnow).
+			AddParam("provider", "_custom").
+			Execute(handlers.GetOAuthConfig())
+
+		Expect(code).Equals(http.StatusOK)
+		Expect(strings.Contains(response.Body.String(), `"profileURLFromEnv":true`)).Equals(fromEnv)
+		Expect(strings.Contains(response.Body.String(), "https://stored.example/profile")).IsTrue()
+		Expect(strings.Contains(response.Body.String(), "https://env.example/profile")).IsFalse()
+	}
+}
+
 func TestGetOAuthConfigHandler_SecretFromEnv(t *testing.T) {
 	RegisterT(t)
 

@@ -720,6 +720,50 @@ func TestGetConfig_CustomProviderSecretFromEnv(t *testing.T) {
 	}
 }
 
+func TestGetConfig_CustomProvider_ProfileURLSecretFromEnv(t *testing.T) {
+	const envProfileURL = "https://operator.example/profile"
+	const dbProfileURL = "https://admin-controlled.example/profile"
+
+	testCases := []struct {
+		name          string
+		hostMode      string
+		envClientID   string
+		envProfileURL string
+		storedURL     string
+		expected      string
+	}{
+		{"env replaces stored URL", "single", "custom-client-id", envProfileURL, dbProfileURL, envProfileURL},
+		{"env replaces empty stored URL", "single", "custom-client-id", envProfileURL, "", envProfileURL},
+		{"empty variable keeps stored URL", "single", "custom-client-id", "", dbProfileURL, dbProfileURL},
+		{"other client ID keeps stored URL", "single", "other-client-id", envProfileURL, dbProfileURL, dbProfileURL},
+		{"multi host keeps stored URL", "multi", "custom-client-id", envProfileURL, dbProfileURL, dbProfileURL},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterT(t)
+			bus.Init(&oauth.Service{})
+			setCustomOAuthEnv(t, tc.hostMode, tc.envClientID, "env-secret", "https://operator.example/oauth/token")
+			env.Config.OAuth.Custom.ProfileURL = tc.envProfileURL
+
+			stored := &entity.OAuthConfig{Provider: "_custom", ClientID: "custom-client-id", ClientSecret: "db-secret", ProfileURL: tc.storedURL}
+			bus.AddHandler(func(ctx context.Context, q *query.GetCustomOAuthConfigByProvider) error {
+				q.Result = stored
+				return nil
+			})
+
+			config, err := oauth.GetConfig(context.Background(), "_custom")
+			Expect(err).IsNil()
+			Expect(config.ProfileURL).Equals(tc.expected)
+
+			// The admin query must still get the stored value, never the env one.
+			adminQuery := &query.GetCustomOAuthConfigByProvider{Provider: "_custom"}
+			Expect(bus.Dispatch(context.Background(), adminQuery)).IsNil()
+			Expect(adminQuery.Result.ProfileURL).Equals(tc.storedURL)
+		})
+	}
+}
+
 func TestGetConfig_SystemProviderIgnoresCustomSecretFromEnv(t *testing.T) {
 	RegisterT(t)
 	bus.Init(&oauth.Service{})

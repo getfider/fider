@@ -111,9 +111,10 @@ type config struct {
 			Secret   string `env:"OAUTH_GITHUB_SECRET"`
 		}
 		Custom struct {
-			ClientID string `env:"OAUTH_CUSTOM_CLIENTID"`
-			Secret   string `env:"OAUTH_CUSTOM_SECRET"`
-			TokenURL string `env:"OAUTH_CUSTOM_TOKENURL"`
+			ClientID   string `env:"OAUTH_CUSTOM_CLIENTID"`
+			Secret     string `env:"OAUTH_CUSTOM_SECRET"`
+			TokenURL   string `env:"OAUTH_CUSTOM_TOKENURL"`
+			ProfileURL string `env:"OAUTH_CUSTOM_PROFILEURL"`
 		}
 	}
 	Email struct {
@@ -271,6 +272,11 @@ func HasCustomOAuthSecret() bool {
 // CustomOAuthSecretApplies returns true if a custom provider with given client ID uses the client secret and token URL from the environment
 func CustomOAuthSecretApplies(clientID string) bool {
 	return HasCustomOAuthSecret() && clientID == Config.OAuth.Custom.ClientID
+}
+
+// CustomOAuthProfileURLApplies returns true if a custom provider with given client ID uses the profile URL from the environment
+func CustomOAuthProfileURLApplies(clientID string) bool {
+	return CustomOAuthSecretApplies(clientID) && Config.OAuth.Custom.ProfileURL != ""
 }
 
 // CustomOAuthClientIDNearMiss returns true if given client ID only differs from OAUTH_CUSTOM_CLIENTID by surrounding whitespace or letter case,

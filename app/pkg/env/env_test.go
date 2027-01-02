@@ -99,6 +99,40 @@ func TestCustomOAuthSecretApplies_SecretFromEnv(t *testing.T) {
 	Expect(env.CustomOAuthSecretApplies("custom-client-id")).IsFalse()
 }
 
+func TestCustomOAuthProfileURLApplies_ProfileURLSecretFromEnv(t *testing.T) {
+	originalHostMode, originalCustom := env.Config.HostMode, env.Config.OAuth.Custom
+	t.Cleanup(func() {
+		env.Config.HostMode, env.Config.OAuth.Custom = originalHostMode, originalCustom
+	})
+
+	testCases := []struct {
+		name       string
+		hostMode   string
+		profileURL string
+		tokenURL   string
+		clientID   string
+		expected   bool
+	}{
+		{"all set, same client ID", "single", "https://provider/profile", "https://provider/oauth/token", "custom-client-id", true},
+		{"variable empty", "single", "", "https://provider/oauth/token", "custom-client-id", false},
+		{"other client ID", "single", "https://provider/profile", "https://provider/oauth/token", "other-client-id", false},
+		{"multi host", "multi", "https://provider/profile", "https://provider/oauth/token", "custom-client-id", false},
+		{"token URL empty", "single", "https://provider/profile", "", "custom-client-id", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			RegisterT(t)
+			env.Config.HostMode = tc.hostMode
+			env.Config.OAuth.Custom.ClientID = "custom-client-id"
+			env.Config.OAuth.Custom.Secret = "env-secret"
+			env.Config.OAuth.Custom.TokenURL = tc.tokenURL
+			env.Config.OAuth.Custom.ProfileURL = tc.profileURL
+			Expect(env.CustomOAuthProfileURLApplies(tc.clientID)).Equals(tc.expected)
+		})
+	}
+}
+
 func TestCustomOAuthClientIDNearMiss_SecretFromEnv(t *testing.T) {
 	RegisterT(t)
 

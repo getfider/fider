@@ -150,6 +150,11 @@ export const OAuthForm: React.FC<OAuthFormProps> = (props) => {
 
         <Input field="profileURL" label="Profile API URL" maxLength={300} value={profileURL} disabled={!isAdmin} onChange={setProfileURL}>
           <p className="text-muted mt-1">Leave empty to read the user&apos;s details from the access token.</p>
+          {props.config && props.config.profileURLFromEnv && (
+            <p className="text-muted mt-1">
+              The server uses the <strong>OAUTH_CUSTOM_PROFILEURL</strong> environment variable. The value saved here is ignored.
+            </p>
+          )}
         </Input>
 
         <div className="grid grid-cols-3 gap-x-4">
