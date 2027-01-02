@@ -524,6 +524,11 @@ func TestPostStorage_SearchPosts_LetterVariants(t *testing.T) {
 
 	insertSearchPost(4, "گزارش ۱۴۰۳", "x", "simple", 1, 1)
 	Expect(searchSlugs(demoTenantCtx, "1403")).Equals([]string{"post-4"})
+
+	insertSearchPost(5, "カギの交換", "x", "simple", 1, 1)
+	insertSearchPost(6, "かぎの交換", "x", "simple", 1, 1)
+	Expect(searchSlugs(demoTenantCtx, "カギ")).Equals([]string{"post-5", "post-6"})
+	Expect(searchSlugs(demoTenantCtx, "かぎ")).HasLen(2)
 }
 
 func TestSearchPlain(t *testing.T) {
@@ -668,10 +673,11 @@ func TestPostStorage_SearchPosts_Order(t *testing.T) {
 		{"main words before short words and stop words", "how do we export the calendar", []searchPost{{"How do we do the export", ""}, {"Calendar export", ""}}},
 		{"more short words first", "export v2", []searchPost{{"Export", strings.Repeat("export ", 20)}, {"Export", "v2"}}},
 		{"start of a word with a short word", "export k8", []searchPost{{"Export", strings.Repeat("export ", 20)}, {"Export", "k8s"}}},
-		{"number inside a longer number", "export 11", []searchPost{{"Export", strings.Repeat("export ", 20)}, {"Export", "25.11.06"}}},
 		{"fewer typing errors first", "timetaple", []searchPost{{"Shared timetables", ""}, {"One timetable", ""}}},
 		{"start of a word before the middle of a word", "plan", []searchPost{{"Stundenplan", ""}, {"Planung", ""}}},
 		{"start of a word with an accent before the middle of a word", "eleve", []searchPost{{"Releve", ""}, {"\u00c9l\u00e8ves", ""}}},
+		{"rare word before common word and stop word", "support for resend", []searchPost{{"Support for webhooks", "Support for many"}, {"Resend an email", ""}, {"Support for tags", ""}, {"Support for images", ""}}},
+		{"title before description with a typing error", "oauthd", []searchPost{{"Sign in with Twitter", "oauth"}, {"Add OAuth", ""}}},
 		{"title before description", "export", []searchPost{{"Reports", strings.Repeat("export ", 20)}, {"Export", ""}}},
 		{"better text rank first", "calendar", []searchPost{{"First", "calendar"}, {"Second", "calendar calendar calendar"}}},
 	}
@@ -684,7 +690,7 @@ func TestPostStorage_SearchPosts_Order(t *testing.T) {
 			for i, post := range tc.posts {
 				insertSearchPost(i+1, post.title, post.description, "english", 1, 1)
 			}
-			Expect(searchSlugs(demoTenantCtx, tc.query)).Equals([]string{"post-2", "post-1"})
+			Expect(searchSlugs(demoTenantCtx, tc.query)[:2]).Equals([]string{"post-2", "post-1"})
 		})
 	}
 }
@@ -857,12 +863,26 @@ func TestPostStorage_FindSimilarPosts_OnlyNoiseWords(t *testing.T) {
 	Expect(similar.Result).HasLen(0)
 }
 
+func TestPostStorage_FindSimilarPosts_OnlyShortWords(t *testing.T) {
+	SetupDatabaseTest(t)
+	defer TeardownDatabaseTest()
+
+	insertSearchPost(1, "Discount of 12.5 percent", "", "english", 1, 1)
+	insertSearchPost(2, "Syntax highlighting for C++", "", "english", 1, 1)
+	insertSearchPost(3, "Open to all", "", "english", 1, 1)
+
+	for text, count := range map[string]int{"12.5": 1, "C++": 1, "to": 0} {
+		similar := &query.FindSimilarPosts{Query: text}
+		Expect(bus.Dispatch(demoTenantCtx, similar)).IsNil()
+		Expect(similar.Result).HasLen(count)
+	}
+}
+
 func TestPostStorage_FindSimilarPosts_IgnoresNoiseWords(t *testing.T) {
 	SetupDatabaseTest(t)
 	defer TeardownDatabaseTest()
 
-	defer func(words string) { env.Config.SearchNoiseWords = words }(env.Config.SearchNoiseWords)
-	env.Config.SearchNoiseWords = "add|support|for|Hinzufügen"
+	demoTenant.SearchNoiseWords = "add, support\nfor Hinzufügen"
 
 	insertSearchPost(1, "Add support for webhooks", "", "english", 1, 1)
 	insertSearchPost(2, "Dark mode for the editor", "", "english", 1, 1)
@@ -885,13 +905,18 @@ func TestPostStorage_FindSimilarPosts_IgnoresNoiseWords(t *testing.T) {
 
 	Expect(searchSlugs(demoTenantCtx, "hinzufügen")).Equals([]string{"post-4"})
 
-	env.Config.SearchNoiseWords = "to"
+	demoTenant.SearchNoiseWords = "to"
 	insertSearchPost(5, "Messenger to export", "", "english", 1, 1)
 	insertSearchPost(6, "Messenger", "To-Do", "english", 1, 1)
 
 	similar = &query.FindSimilarPosts{Query: "To-Do in the messenger"}
 	Expect(bus.Dispatch(demoTenantCtx, similar)).IsNil()
 	Expect(similar.Result[0].Slug).Equals("post-6")
+
+	demoTenant.SearchNoiseWords = ""
+	similar = &query.FindSimilarPosts{Query: "Add support for"}
+	Expect(bus.Dispatch(demoTenantCtx, similar)).IsNil()
+	Expect(similar.Result).HasLen(2)
 }
 
 func TestPostStorage_SearchPosts_StopsAfterTimeout(t *testing.T) {

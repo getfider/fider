@@ -31,8 +31,9 @@ func AdvancedSettingsPage() web.HandlerFunc {
 			Page:  "Administration/pages/AdvancedSettings.page",
 			Title: "Advanced · Site Settings",
 			Data: web.Map{
-				"customCSS":      c.Tenant().CustomCSS,
-				"allowedSchemes": c.Tenant().AllowedSchemes,
+				"customCSS":        c.Tenant().CustomCSS,
+				"allowedSchemes":   c.Tenant().AllowedSchemes,
+				"searchNoiseWords": c.Tenant().SearchNoiseWords,
 			},
 		})
 	}
@@ -86,8 +87,9 @@ func UpdateAdvancedSettings() web.HandlerFunc {
 		}
 
 		if err := bus.Dispatch(c, &cmd.UpdateTenantAdvancedSettings{
-			CustomCSS:      action.CustomCSS,
-			AllowedSchemes: action.AllowedSchemes,
+			CustomCSS:        action.CustomCSS,
+			AllowedSchemes:   action.AllowedSchemes,
+			SearchNoiseWords: action.SearchNoiseWords,
 		}); err != nil {
 			return c.Failure(err)
 		}

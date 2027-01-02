@@ -72,13 +72,16 @@ BEGIN
     SELECT * FROM unnest(changes) WHERE uses > 0
     ON CONFLICT (tenant_id, word) DO UPDATE SET uses = post_words.uses + excluded.uses;
 
-    DELETE FROM post_words v
-    USING unnest(changes) AS c
-    WHERE v.tenant_id = c.tenant_id AND v.word = c.word AND v.uses + c.uses <= 0;
+    -- New posts only add words. With old table statistics, these steps are very slow for thousands of new posts.
+    IF TG_OP <> 'INSERT' THEN
+        DELETE FROM post_words v
+        USING unnest(changes) AS c
+        WHERE v.tenant_id = c.tenant_id AND v.word = c.word AND v.uses + c.uses <= 0;
 
-    UPDATE post_words v SET uses = v.uses + c.uses
-    FROM unnest(changes) AS c
-    WHERE v.tenant_id = c.tenant_id AND v.word = c.word AND c.uses < 0;
+        UPDATE post_words v SET uses = v.uses + c.uses
+        FROM unnest(changes) AS c
+        WHERE v.tenant_id = c.tenant_id AND v.word = c.word AND c.uses < 0;
+    END IF;
 
     RETURN NULL;
 END;

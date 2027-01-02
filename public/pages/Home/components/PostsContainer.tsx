@@ -3,12 +3,13 @@ import "./PostsContainer.scss"
 import React from "react"
 
 import { Post, Tag, CurrentUser } from "@fider/models"
-import { Loader, Input } from "@fider/components"
-import { actions, navigator, querystring } from "@fider/services"
+import { Input } from "@fider/components"
+import { actions, classSet, navigator, querystring } from "@fider/services"
 import IconSearch from "@fider/assets/images/heroicons-search.svg"
 import IconX from "@fider/assets/images/heroicons-x.svg"
 import { PostFilter } from "./PostFilter"
 import { ListPosts } from "./ListPosts"
+import { PostsSkeleton } from "./PostsSkeleton"
 import { i18n } from "@lingui/core"
 import { Trans } from "@lingui/react/macro"
 import { PostsSort } from "./PostsSort"
@@ -22,7 +23,7 @@ interface PostsContainerProps {
 }
 
 interface PostsContainerState {
-  loading: boolean
+  loading?: "search" | "more"
   posts?: Post[] // All posts
   view: string
   filterState: FilterState // Filter state
@@ -46,7 +47,6 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
 
     this.state = {
       posts: this.props.posts,
-      loading: false,
       view,
       query: querystring.get("query"),
       filterState: {
@@ -105,7 +105,7 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
   ) {
     window.clearTimeout(this.timer)
     const search = ++this.latestSearch
-    this.setState({ posts: reset ? undefined : this.state.posts, loading: true })
+    this.setState({ loading: reset || this.state.loading === "search" ? "search" : "more" })
     this.timer = window.setTimeout(() => {
       // Check if "pending" is in the statuses
       const hasPending = statuses.includes("pending")
@@ -119,10 +119,12 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
 
       actions.searchPosts({ query, view: view, limit, tags, statuses: actualStatuses, myVotes, myPosts, noTags, moderation }).then((response) => {
         if (search === this.latestSearch) {
-          this.setState({ loading: false, posts: response.ok ? response.data : this.state.posts })
+          // When a search fails, the old posts do not match the new search text. Thus, they go away.
+          const oldPosts = this.state.loading === "more" ? this.state.posts : undefined
+          this.setState({ loading: undefined, posts: response.ok ? response.data : oldPosts })
         }
       })
-    }, 500)
+    }, 250)
   }
 
   public updateSinglePost = async (postNumber: number) => {
@@ -173,6 +175,12 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
 
   public render() {
     const showMoreLink = this.getShowMoreLink()
+    const hasPosts = !!this.state.posts && this.state.posts.length > 0
+    const showSkeleton = this.state.loading === "more" || (this.state.loading === "search" && !hasPosts)
+    const listClass = classSet({
+      "c-posts-container__list": true,
+      "c-posts-container__list--searching": this.state.loading === "search" && hasPosts,
+    })
     const headerClass = this.state.query ? "c-posts-container__header c-posts-container__header--searching" : "c-posts-container__header"
 
     return (
@@ -198,15 +206,20 @@ export class PostsContainer extends React.Component<PostsContainerProps, PostsCo
             />
           </div>
         </div>
-        <div className="c-posts-container__list">
-          <ListPosts
-            posts={this.state.posts}
-            tags={this.props.tags}
-            emptyText={i18n._({ id: "home.postscontainer.label.noresults", message: "No results matched your search, try something different." })}
-            onPostClick={this.props.onPostClick}
-            onTagClick={this.handleTagClick}
-          />
-          {this.state.loading && <Loader />}
+        <div role="status" className="sr-only">
+          {this.state.loading && <Trans id="showpost.loading">Loading...</Trans>}
+        </div>
+        <div className={listClass} aria-busy={!!this.state.loading}>
+          {(hasPosts || !this.state.loading) && (
+            <ListPosts
+              posts={this.state.posts}
+              tags={this.props.tags}
+              emptyText={i18n._({ id: "home.postscontainer.label.noresults", message: "No results matched your search, try something different." })}
+              onPostClick={this.props.onPostClick}
+              onTagClick={this.handleTagClick}
+            />
+          )}
+          {showSkeleton && <PostsSkeleton />}
           {showMoreLink && (
             <div className="my-4 text-center">
               <a href={showMoreLink} className="text-primary-base text-medium hover:underline" onClick={this.showMore}>

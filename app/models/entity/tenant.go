@@ -22,6 +22,7 @@ type Tenant struct {
 	LogoBlobKey         string            `json:"logoBlobKey"`
 	CustomCSS           string            `json:"-"`
 	AllowedSchemes      string            `json:"allowedSchemes"`
+	SearchNoiseWords    string            `json:"-"`
 	IsEmailAuthAllowed  bool              `json:"isEmailAuthAllowed"`
 	IsFeedEnabled       bool              `json:"isFeedEnabled"`
 	PreventIndexing     bool              `json:"preventIndexing"`

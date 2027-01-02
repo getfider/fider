@@ -29,15 +29,19 @@ const maxSearchWords = 20
 
 // SearchWords gives the different words of a search text. Each word is safe to use in to_tsquery.
 func SearchWords(input string) []string {
-	// NFC gives each letter one form, thus two ways to type the same letter find the same posts.
-	input = notTextRunes.ReplaceAllString(norm.NFC.String(SanitizeString(input)), " ")
 	words := []string{}
-	for _, word := range strings.Fields(strings.ToLower(input)) {
+	for _, word := range splitWords(input) {
 		if len(words) < maxSearchWords && letterOrNumber.MatchString(word) && !slices.Contains(words, word) {
 			words = append(words, word)
 		}
 	}
 	return words
+}
+
+func splitWords(input string) []string {
+	// NFC gives each letter one form, thus two ways to type the same letter find the same posts.
+	input = notTextRunes.ReplaceAllString(norm.NFC.String(SanitizeString(input)), " ")
+	return strings.Fields(strings.ToLower(input))
 }
 
 // typedText keeps the special characters, but not the marks at the end of a sentence. Thus, "Dark mode?" is the same title as "Dark mode".

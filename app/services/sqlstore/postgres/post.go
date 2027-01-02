@@ -363,9 +363,14 @@ func getPostByNumber(ctx context.Context, q *query.GetPostByNumber) error {
 }
 
 // withoutNoiseWords keeps the words with 1 or 2 letters. They only change the order, and without "to" the word "To-Do" is broken.
-func withoutNoiseWords(words []string) []string {
-	noiseWords := env.SearchNoiseWords()
-	return slices.DeleteFunc(words, func(word string) bool { return len(word) > 2 && slices.Contains(noiseWords, word) })
+// When all words are noise words, it returns no words.
+func withoutNoiseWords(words []string, noiseWordList string) []string {
+	noiseWords := splitWords(noiseWordList)
+	isNoise := func(word string) bool { return slices.Contains(noiseWords, word) }
+	if !slices.ContainsFunc(words, func(word string) bool { return !isNoise(word) }) {
+		return nil
+	}
+	return slices.DeleteFunc(words, func(word string) bool { return len(word) > 2 && isNoise(word) })
 }
 
 var searchVisiblePosts = "p.tenant_id = $1 AND p.status = ANY($2) AND p.status != " + strconv.Itoa(int(enum.PostDeleted))
@@ -373,92 +378,96 @@ var searchVisiblePosts = "p.tenant_id = $1 AND p.status = ANY($2) AND p.status !
 // searchTerm puts quotes around a word, thus the text search reads it as one word.
 const searchTerm = `'''' || replace(replace(term, '\', '\\'), '''', '''''') || ''''`
 
-// searchRanking finds and sorts the posts for the search words ($3).
-//   - A main word has 3 or more letters (or is CJK) and is not a stop word. A post must have 1 main word.
-//     The letters are counted after the accents go away. Thus, 1 letter with many accents is not a main word.
-//     Short words and stop words only change the order. When there is no main word, the posts with the full word come first.
-//     After them come the posts with a word that starts with it ("k8" finds "k8s", "nach" finds "nachrichten").
-//     A word with 1 letter does not, because almost each post has a word that starts with it ("c++" becomes "c").
-//   - post_words contains each word of the approved posts. A main word also finds the words that contain it ("plan" finds "stundenplan").
-//     A number next to a main word also finds a longer number ("11" finds "25.11.06"). Only 300 words for each search word, because more words make the search slow.
-//   - A main word gets a typing-error match only when no visible post has the word. Thus, one post with "calender" stops this match for "calender".
-//     Only the first 3 of these words get this match, because it reads all words of post_words.
-//     2 letters in the wrong order are 2 changes, but they count as 1 ("exprot" finds "export").
-//   - The language of a post can be wrong. Thus, the search also uses the word forms of the tenant language on each post, but ranks these matches lower.
-//   - Chinese, Japanese and Korean have no spaces between words, thus a word can be a full sentence, and 300 words are only 300 posts. When a search word has that many, the search looks in the full text.
-//     When no post has the word, a post matches if it has half of the letter pairs of the word.
-//   - The result is only the post IDs in the correct sequence. Postgres expects 1 match, but there can be thousands.
-//     With a join to the votes or comments here, Postgres then compares each match with each post, and that is very slow.
-//     Thus, the last steps get the data of a post with a subquery by ID, and a second statement gets the votes, comments and tags.
-//   - The index for word parts needs 3 letters. With less, Postgres reads the full index, with the words of all tenants. Thus, short words read only the words of the tenant.
-//   - The sort counts the main words first. Thus, a post with "sie" and "wird" does not come before a post with the important words of a sentence.
-//   - The sort has 3 steps. Thus, Postgres does the slow steps (title check, ts_rank_cd) only for the top posts.
-//   - When the search text has a special character ("c#", "v2.0.1"), the posts that contain the text as typed ($7) come first. Without this, "c#" and "c++" are the same search.
-//     This is a part of main_score. As a separate sort key, it stops the sort in steps, and the search is much slower.
-//   - The post with the same title as the search text comes before the posts that only have the same words.
-//   - When 2 posts are equal, the old post comes first. Thus, a user sees the first post of a topic before its duplicates.
-const searchRanking = `
-	WITH words AS MATERIALIZED (
-		SELECT ord, word, cjk, plain, main, has_main, word || CASE WHEN has_main THEN ':*' ELSE '' END AS query
+// The search has 5 steps: searchWords, searchMatches, searchTypos, searchScore and searchOrder.
+// Each match has a quality: 1 is the word as typed, and a lower number is a weaker match.
+// The result is only the post IDs in the correct sequence. A second statement gets the votes, comments and tags,
+// because Postgres expects 1 match, and a join for thousands of matches is then very slow.
+const searchRanking = "WITH " + searchWords + ", " + searchMatches + ", " + searchTypos + ", " + searchScore + searchOrder
+
+// Step 1: which words are important?
+//   - A main word has 3 or more letters (or is CJK) and is not a stop word. A post must have 1 main word. Other words only change the order.
+//   - The letters are counted after the accents go away. Thus, 1 letter with many accents is not a main word.
+const searchWords = `words AS MATERIALIZED (
+		SELECT ord, word, cjk, plain, main, has_main, word || CASE WHEN has_main THEN ':*' ELSE '' END AS query,
+			CASE WHEN main OR NOT has_main THEN 1000 WHEN stop_word THEN 0 ELSE 300 END AS weight
 		FROM (
-			SELECT ord, word, cjk, plain, main, bool_or(main) OVER () AS has_main
+			SELECT ord, word, cjk, plain, stop_word, main, bool_or(main) OVER () AS has_main
 			FROM unnest($3::text[], $4::bool[]) WITH ORDINALITY AS u(word, cjk, ord)
 			CROSS JOIN LATERAL (SELECT search_plain(word) AS plain) AS p
-			CROSS JOIN LATERAL (SELECT (cjk OR length(plain) >= 3) AND numnode(to_tsquery($6::regconfig, word)) > 0 AS main) AS m
+			CROSS JOIN LATERAL (SELECT numnode(to_tsquery($6::regconfig, word)) = 0 AS stop_word) AS s
+			CROSS JOIN LATERAL (SELECT (cjk OR length(plain) >= 3) AND NOT stop_word AS main) AS m
 		) AS w
-	), infix_terms AS MATERIALIZED (
-		SELECT ord, term, as_word FROM (
-			SELECT w.ord, v.word AS term, starts_with(v.plain, w.plain) AS as_word,
-				row_number() OVER (PARTITION BY w.ord ORDER BY starts_with(v.plain, w.plain) DESC, length(v.word), v.word) AS n
+	)`
+
+// Step 2: which posts have the words?
+//   - infix_terms: a main word also finds the words that contain it ("plan" finds "stundenplan"). More than 300 words make the search slow.
+//     The index for word parts needs 3 letters. Without it, Postgres reads the words of all tenants. Thus, short words read only the words of the tenant.
+//   - direct_arms: the word as typed, its word forms in the language of the post, its word forms in the language of the tenant
+//     (because the language of a post can be wrong), and the words from infix_terms.
+//   - CJK has no spaces between words, thus a word can be a full sentence, and 300 words are only 300 posts. Thus, a CJK word is also searched in the full text.
+//     infix_terms is still necessary for CJK, because it finds the other Japanese letters ("カギ" finds "かぎ").
+//   - start_hits: when there is no main word, a short word also finds the words that start with it ("k8" finds "k8s").
+//     A word with 1 letter does not, because almost each post has a word that starts with it ("c++" becomes "c").
+const searchMatches = `infix_terms AS MATERIALIZED (
+		SELECT ord, term, CASE WHEN at_start THEN 1 ELSE 0.8 END AS quality FROM (
+			SELECT w.ord, v.word AS term, at_start, row_number() OVER (PARTITION BY w.ord ORDER BY at_start DESC, length(v.word), v.word) AS n
 			FROM words w
 			CROSS JOIN LATERAL (
 				SELECT * FROM post_words WHERE tenant_id = $1 AND length(w.plain) >= 3 AND plain LIKE '%%' || w.plain || '%%'
 				UNION ALL
 				SELECT * FROM post_words WHERE tenant_id = $1 AND length(w.plain) < 3 AND strpos(plain, w.plain) > 0
 			) AS v
-			WHERE (w.main OR (w.has_main AND w.word ~ '^[0-9]+$')) AND NOT starts_with(v.word, w.word)
+			CROSS JOIN LATERAL (SELECT starts_with(v.plain, w.plain) AS at_start) AS s
+			WHERE w.main AND NOT starts_with(v.word, w.word)
 		) AS t
 		WHERE n <= 300
 	), direct_arms AS MATERIALIZED (
-		SELECT ord, NULL::text[] AS languages, true AS as_word, to_tsquery('simple', query) AS q FROM words
+		SELECT ord, NULL::text[] AS languages, 1 AS quality, to_tsquery('simple', query) AS q FROM words
 		UNION ALL
-		SELECT ord, array_agg(config), true, q
+		SELECT ord, array_agg(config), 1, q
 		FROM words, unnest($5::text[]) AS config, LATERAL (SELECT to_tsquery(config::regconfig, query) AS q) AS stem
 		WHERE q <> to_tsquery('simple', query)
 		GROUP BY ord, q
 		UNION ALL
-		SELECT ord, NULL, false, to_tsquery($6::regconfig, query) FROM words
+		SELECT ord, NULL, 0.8, to_tsquery($6::regconfig, query) FROM words
 		WHERE to_tsquery($6::regconfig, query) <> to_tsquery('simple', query)
 		UNION ALL
-		SELECT ord, NULL, as_word, string_agg(` + searchTerm + `, ' | ')::tsquery FROM infix_terms
-		GROUP BY ord, as_word
+		SELECT ord, NULL, quality, string_agg(` + searchTerm + `, ' | ')::tsquery FROM infix_terms
+		GROUP BY ord, quality
 	), direct_hits AS MATERIALIZED (
-		SELECT a.ord, p.id, 0 AS distance, a.as_word
+		SELECT a.ord, p.id, a.quality
 		FROM direct_arms a CROSS JOIN LATERAL (
 			SELECT p.id FROM posts p
 			WHERE %[1]s AND p.search @@ a.q AND (a.languages IS NULL OR p.language = ANY(a.languages))
 		) AS p
 		WHERE numnode(a.q) > 0
 		UNION ALL
-		SELECT w.ord, p.id, 0, false
+		SELECT w.ord, p.id, 0.8
 		FROM words w CROSS JOIN LATERAL (
 			SELECT p.id FROM posts p WHERE %[1]s AND (p.title ILIKE '%%' || w.word || '%%' OR p.description ILIKE '%%' || w.word || '%%')
 		) AS p
-		WHERE w.cjk AND (SELECT COUNT(*) FROM infix_terms i WHERE i.ord = w.ord) = 300
+		WHERE w.cjk
 	), start_hits AS MATERIALIZED (
-		SELECT w.ord, p.id, EXISTS (SELECT FROM direct_hits h WHERE h.ord = w.ord)::int AS distance, true AS as_word
+		SELECT w.ord, p.id, CASE WHEN EXISTS (SELECT FROM direct_hits h WHERE h.ord = w.ord) THEN 0.5 ELSE 1 END AS quality
 		FROM words w CROSS JOIN LATERAL (
 			SELECT p.id FROM posts p WHERE %[1]s AND p.search @@ to_tsquery('simple', w.word || ':*')
 		) AS p
 		WHERE NOT w.has_main AND length(w.plain) >= 2
-	), unknown_words AS MATERIALIZED (
+	)`
+
+// Step 3: does a word have a typing error?
+//   - Only a main word that is in no visible post. Thus, one post with "calender" stops this step for "calender".
+//   - Only the first 3 of these words, because this step reads all words of the tenant.
+//   - 2 letters in the wrong order are 2 changes, but they count as 1 ("exprot" finds "export").
+//   - A CJK word can be a full sentence. It finds the words that have half of its letter pairs.
+const searchTypos = `unknown_words AS MATERIALIZED (
 		SELECT * FROM words w
 		WHERE w.main AND length(w.plain) BETWEEN CASE WHEN w.cjk THEN 3 ELSE 4 END AND 255 AND NOT EXISTS (SELECT FROM direct_hits h WHERE h.ord = w.ord)
 		ORDER BY ord
 		LIMIT 3
 	), typo_terms AS MATERIALIZED (
-		SELECT ord, term, distance FROM (
-			SELECT w.ord, v.word AS term, d.distance,
+		SELECT ord, term, plain, quality FROM (
+			SELECT w.ord, v.word AS term, v.plain, 0.8 / (1 + d.distance) AS quality,
 				row_number() OVER (PARTITION BY w.ord ORDER BY d.distance, length(v.word), v.word) AS n
 			FROM unknown_words w
 			JOIN post_words v ON v.tenant_id = $1 AND length(v.plain) BETWEEN length(w.plain) - 2 AND LEAST(length(w.plain) + 2, 255)
@@ -471,7 +480,7 @@ const searchRanking = `
 			) AS d
 			WHERE d.distance <= LEAST(length(w.plain) / 4, 2)
 			UNION ALL
-			SELECT w.ord, v.word, 3, row_number() OVER (PARTITION BY w.ord ORDER BY pairs.found DESC, length(v.word), v.word)
+			SELECT w.ord, v.word, v.plain, 0.2, row_number() OVER (PARTITION BY w.ord ORDER BY pairs.found DESC, length(v.word), v.word)
 			FROM unknown_words w
 			JOIN post_words v ON v.tenant_id = $1
 			CROSS JOIN LATERAL (
@@ -481,40 +490,59 @@ const searchRanking = `
 		) AS t
 		WHERE n <= 30
 	), typo_hits AS MATERIALIZED (
-		SELECT a.ord, p.id, a.distance, false AS as_word
+		SELECT a.ord, p.id, a.quality
 		FROM (
-			SELECT ord, distance, string_agg(` + searchTerm + `, ' | ')::tsquery AS q FROM typo_terms
-			GROUP BY ord, distance
+			SELECT ord, quality, string_agg(` + searchTerm + `, ' | ')::tsquery AS q FROM typo_terms
+			GROUP BY ord, quality
 		) AS a CROSS JOIN LATERAL (
 			SELECT p.id FROM posts p WHERE %[1]s AND p.search @@ a.q
 		) AS p
+	)`
+
+// Step 4: how many points does each post get?
+//   - Each word gives points. A word in few posts gives more points than a word in many posts. Thus, "support for resend" shows the posts with "resend" first.
+const searchScore = `word_hits AS MATERIALIZED (
+		SELECT id, ord, MAX(quality) AS quality
+		FROM (SELECT * FROM direct_hits UNION ALL SELECT * FROM start_hits UNION ALL SELECT * FROM typo_hits) AS hits
+		GROUP BY id, ord
 	), tally AS MATERIALIZED (
-		SELECT id, COUNT(*) FILTER (WHERE words.main) AS found_main, COUNT(*) AS found, SUM(distance) AS distance, COUNT(*) FILTER (WHERE as_word) AS found_as_word
-		FROM (
-			SELECT id, ord, MIN(distance) AS distance, bool_or(as_word) AS as_word
-			FROM (SELECT * FROM direct_hits UNION ALL SELECT * FROM start_hits UNION ALL SELECT * FROM typo_hits) AS hits
-			GROUP BY id, ord
-		) AS per_word
+		SELECT id, SUM(round(weight * quality * (1 + 2 / ln(2 + posts))))::int AS score, COUNT(*) AS found
+		FROM word_hits
 		JOIN words USING (ord)
+		JOIN (SELECT ord, COUNT(*) AS posts FROM word_hits GROUP BY ord) AS usage USING (ord)
 		GROUP BY id
-		HAVING bool_or(words.main) OR NOT bool_or(words.has_main)
+		HAVING bool_or(main) OR NOT bool_or(has_main)
+	)`
+
+// Step 5: which post comes first?
+//   - main_score: the points. When the search text has a special character ("c#", "v2.0.1"), the posts with the text as typed ($7) come first.
+//     Without this, "c#" and "c++" are the same search.
+//   - title_score: for equal points, a post with the same title comes first, then the posts with more of the words in the title.
+//   - Then the text rank. At the end, the old post comes first. Thus, a user sees the first post of a topic before its duplicates.
+//   - The sorts are inside each other. Thus, Postgres does the slow checks (title, text rank) only for the top posts.
+const searchOrder = `, title_words AS MATERIALIZED (
+		SELECT ord, plain FROM words
+		UNION ALL
+		SELECT ord, plain FROM typo_terms
 	)
 	SELECT ARRAY(SELECT id FROM (
-		SELECT top.*,
-			(SELECT CASE WHEN rtrim(plain, ' .,;:!?') = (SELECT search_plain($7)) THEN 1000 ELSE 0 END + (SELECT COUNT(*) FROM words w WHERE strpos(p.plain, w.plain) > 0)
+		SELECT id, main_score, found +
+			(SELECT CASE WHEN rtrim(plain, ' .,;:!?') = (SELECT search_plain($7)) THEN 1000 ELSE 0 END + (SELECT COUNT(DISTINCT ord) FROM title_words w WHERE strpos(p.plain, w.plain) > 0)
 				FROM (SELECT search_plain(title) AS plain FROM posts WHERE id = top.id OFFSET 0) AS p) AS title_score
 		FROM (
-			SELECT id, found, distance, found_as_word, found_main + CASE WHEN $8 THEN (
-				SELECT CASE WHEN strpos(lower(title), lower($7)) > 0 THEN 2000 WHEN strpos(lower(description), lower($7)) > 0 THEN 1000 ELSE 0 END
+			SELECT id, found, score + CASE WHEN $8 THEN (
+				SELECT CASE WHEN strpos(lower(title), lower($7)) > 0 THEN 200000 WHEN strpos(lower(description), lower($7)) > 0 THEN 100000 ELSE 0 END
 				FROM posts WHERE id = t.id
 			) ELSE 0 END AS main_score
 			FROM tally t WHERE true %[2]s
-			ORDER BY main_score DESC, found DESC, distance, found_as_word DESC
+			ORDER BY main_score DESC
 		) AS top
-		ORDER BY main_score DESC, found DESC, distance, found_as_word DESC, title_score DESC
+		ORDER BY main_score DESC, title_score DESC
 	) AS ranked
-	ORDER BY main_score DESC, found DESC, distance, found_as_word DESC, title_score DESC,
-		(SELECT ts_rank_cd(p.search, to_tsquery(map_language_to_tsvector(p.language), q)) + ts_rank_cd(p.search, to_tsquery('simple', q)) FROM posts p, (SELECT string_agg(query, ' | ') AS q FROM words) AS rank_query WHERE p.id = ranked.id) DESC, id
+	ORDER BY main_score DESC, title_score DESC,
+		(SELECT ts_rank_cd(p.search, to_tsquery(map_language_to_tsvector(p.language), q)) + ts_rank_cd(p.search, to_tsquery('simple', q)) FROM posts p, (
+			SELECT string_agg(query, ' | ') AS q FROM (SELECT query FROM words UNION ALL SELECT ` + searchTerm + ` FROM typo_terms) AS queries
+		) AS rank_query WHERE p.id = ranked.id) DESC, id
 	LIMIT %[3]s)`
 
 // searchFilter applies the filters before the LIMIT. If not, a page can have too few posts.
@@ -609,8 +637,8 @@ func selectPostsByWords(ctx context.Context, trx *dbx.Trx, tenant *entity.Tenant
 
 func findSimilarPosts(ctx context.Context, q *query.FindSimilarPosts) error {
 	return using(ctx, func(trx *dbx.Trx, tenant *entity.Tenant, user *entity.User) error {
-		words := withoutNoiseWords(SearchWords(q.Query))
-		if !slices.ContainsFunc(words, func(word string) bool { return len(word) > 2 }) {
+		words := withoutNoiseWords(SearchWords(q.Query), tenant.SearchNoiseWords)
+		if len(words) == 0 {
 			q.Result = []*entity.Post{}
 			return nil
 		}

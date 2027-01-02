@@ -24,6 +24,7 @@ type Tenant struct {
 	LogoBlobKey           string `db:"logo_bkey"`
 	CustomCSS             string `db:"custom_css"`
 	AllowedSchemes        string `db:"allowed_schemes"`
+	SearchNoiseWords      string `db:"search_noise_words"`
 	IsEmailAuthAllowed    bool   `db:"is_email_auth_allowed"`
 	IsFeedEnabled         bool   `db:"is_feed_enabled"`
 	PreventIndexing       bool   `db:"prevent_indexing"`
@@ -62,6 +63,7 @@ func (t *Tenant) ToModel() *entity.Tenant {
 		LogoBlobKey:         t.LogoBlobKey,
 		CustomCSS:           t.CustomCSS,
 		AllowedSchemes:      t.AllowedSchemes,
+		SearchNoiseWords:    t.SearchNoiseWords,
 		IsEmailAuthAllowed:  t.IsEmailAuthAllowed,
 		IsFeedEnabled:       t.IsFeedEnabled,
 		PreventIndexing:     t.PreventIndexing,

@@ -39,6 +39,22 @@ func TestMigrate_Success(t *testing.T) {
 	trx.MustRollback()
 }
 
+func TestMigrate_ReadsOldNoiseWords(t *testing.T) {
+	setupMigrationTest(t)
+	t.Setenv("SEARCH_NOISE_WORDS", "add|it's")
+	ctx := context.Background()
+
+	err := dbx.Migrate(ctx, "/app/pkg/dbx/testdata/migration_noise_words")
+	Expect(err).IsNil()
+
+	trx, _ := dbx.BeginTx(ctx)
+	defer trx.MustRollback()
+	var value string
+	err = trx.Scalar(&value, "SELECT description FROM dummy")
+	Expect(err).IsNil()
+	Expect(value).Equals("add|it's")
+}
+
 func TestMigrate_Failure(t *testing.T) {
 	setupMigrationTest(t)
 	ctx := context.Background()

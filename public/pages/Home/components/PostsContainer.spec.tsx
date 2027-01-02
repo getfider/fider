@@ -108,17 +108,67 @@ describe("<PostsContainer />", () => {
     expect(screen.queryByText("New result")).not.toBeNull()
   })
 
-  test("stops loading when the search fails", async () => {
+  const type = (value: string) => fireEvent.change(screen.getByPlaceholderText("Search"), { target: { value } })
+  const wait = () => act(async () => void jest.advanceTimersByTime(250))
+  const skeletons = (container: HTMLElement) => container.querySelectorAll(".c-posts-container__skeleton").length
+  const isFaded = (container: HTMLElement) => container.querySelector(".c-posts-container__list--searching") !== null
+  const isBusy = (container: HTMLElement) => container.querySelector("[aria-busy=true]") !== null
+
+  test("keeps the old posts faded until the new posts arrive", async () => {
+    let answer: (result: any) => void = () => undefined
+    jest.spyOn(http, "get").mockImplementation(() => new Promise<any>((resolve) => (answer = resolve)))
+    const { container } = renderPosts()
+    expect(isFaded(container)).toBe(false)
+    expect(isBusy(container)).toBe(false)
+
+    type("dark")
+    await wait()
+    expect(screen.queryByText(post.title)).not.toBeNull()
+    expect(isFaded(container)).toBe(true)
+    expect(skeletons(container)).toBe(0)
+    expect(isBusy(container)).toBe(true)
+
+    await act(async () => answer({ ok: true, data: [{ ...post, title: "Dark mode" }] }))
+    expect(screen.queryByText(post.title)).toBeNull()
+    expect(screen.queryByText("Dark mode")).not.toBeNull()
+    expect(isFaded(container)).toBe(false)
+    expect(isBusy(container)).toBe(false)
+  })
+
+  test("shows skeleton cards when there are no old posts", async () => {
+    jest.spyOn(http, "get").mockResolvedValue({ ok: true, data: [] })
+    const { container } = renderPosts()
+    type("xyz")
+    await wait()
+    expect(screen.queryByText(/No results/)).not.toBeNull()
+
+    type("xy")
+    expect(skeletons(container)).toBe(3)
+    expect(screen.queryByText(/No results/)).toBeNull()
+    await wait()
+    expect(skeletons(container)).toBe(0)
+  })
+
+  test("shows skeleton cards below the posts when loading more", async () => {
+    window.history.replaceState({}, "", "/?limit=1")
+    const { container } = renderPosts()
+
+    fireEvent.click(container.querySelector("a[href*='limit=11']") as HTMLElement)
+    expect(screen.queryByText(post.title)).not.toBeNull()
+    expect(isFaded(container)).toBe(false)
+    expect(skeletons(container)).toBe(3)
+    await wait()
+    expect(skeletons(container)).toBe(0)
+  })
+
+  test("removes the old posts when the search fails", async () => {
     jest.spyOn(http, "get").mockResolvedValue({ ok: false, data: [] })
     const { container } = renderPosts()
 
-    fireEvent.change(screen.getByPlaceholderText("Search"), { target: { value: "dark" } })
-    await act(async () => {
-      jest.advanceTimersByTime(500)
-    })
-    await act(async () => {
-      jest.advanceTimersByTime(500)
-    })
-    expect(container.querySelector(".c-loader")).toBeNull()
+    type("dark")
+    await wait()
+    expect(screen.queryByText(post.title)).toBeNull()
+    expect(isFaded(container)).toBe(false)
+    expect(skeletons(container)).toBe(0)
   })
 })
